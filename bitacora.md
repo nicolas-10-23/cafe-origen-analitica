@@ -49,3 +49,135 @@ Como nota aparte, el cliente `C01` aparece tres veces y eso **no** lo trato como
 Para mostrar ventas en el indice 4 al principio imprimía el objeto completo; lo cambié para mostrar solo la propiedad `producto`, que es lo que pedían.
 
 Puse `console.table` al principio y los mensajes puntuales quedaban abajo. Lo moví al final para que primero salga lo que pedí y luego la tabla completa como comprobación.
+
+## MINIRETO 2
+
+### 1. Plan en pseudocódigo (escrito antes de programar)
+
+Decidí no usar clases: son funciones puras, reciben el arreglo y devuelven un valor. Todas usan `for...of`, condicionales y `valorVenta` cuando necesitan el valor de una venta. No uso `map`, `filter` ni `reduce`.
+
+```
+valorVenta(venta):
+  si venta no existe -> devolver 0
+  si cantidad o precio no son números -> devolver 0
+  devolver cantidad * precio
+
+totalVendido(ventas):
+  total = 0
+  para venta de ventas:
+    si venta existe y venta.cantidad > 0:
+      total = total + valorVenta(venta)
+  devolver total
+
+unidadesVendidas(ventas):
+  unidades = 0
+  para venta de ventas:
+    si venta existe y venta.cantidad es número:
+      unidades = unidades + venta.cantidad
+  devolver unidades
+
+ventaMayor(ventas):
+  mayor = null
+  para venta de ventas:
+    si venta existe y venta.cantidad > 0 y (mayor == null o valorVenta(venta) > valorVenta(mayor)):
+      mayor = venta
+  devolver mayor
+
+ticketPromedio(ventas):
+  total = 0
+  ventasValidas = 0
+  para venta de ventas:
+    si venta existe y venta.cantidad > 0:
+      total = total + valorVenta(venta)
+      ventasValidas = ventasValidas + 1
+  si ventasValidas == 0 -> devolver 0
+  devolver Math.round((total / ventasValidas) * 100) / 100
+
+ventasPorCiudad(ventas, ciudad):
+  si ciudad no es texto -> devolver 0
+  ciudadObjetivo = ciudad.trim().toLowerCase()
+  total = 0
+  para venta de ventas:
+    si venta existe y venta.ciudad es texto y venta.ciudad.trim().toLowerCase() == ciudadObjetivo:
+      total = total + valorVenta(venta)
+  devolver total
+```
+
+Decisiones que consulté y quedaron así:
+
+- `totalVendido` salta la venta con cantidad 0 con un `if`; por eso la venta 8 no suma.
+- `unidadesVendidas` suma la cantidad tal cual, sin filtrar; la venta 8 suma 0 de todas formas.
+- `ventaMayor` también ignora cantidad 0 y, si hay empate, devuelve la primera que encontró.
+- `ticketPromedio` cuenta solo ventas con cantidad > 0 y redondea con `Math.round` a 2 decimales.
+- `ventasPorCiudad` normaliza los dos lados con `trim().toLowerCase()`, así `"medellín "` cuenta como `Medellín`.
+- `valorVenta` devuelve 0 si no llega registro, para no fallar.
+
+### 2. Comportamiento con arreglo vacío (documentado)
+
+| Función             | Devuelve con `[]` | Razón                                                                      |
+| -------------------- | ------------------- | --------------------------------------------------------------------------- |
+| `valorVenta`       | `0`               | No recibe arreglo, pero un registro inexistente no debe romper el cálculo. |
+| `totalVendido`     | `0`               | El acumulador empieza en 0 y no hay filas que sumar.                        |
+| `unidadesVendidas` | `0`               | El contador de unidades empieza en 0.                                       |
+| `ventaMayor`       | `null`            | No hay registro que devolver.                                               |
+| `ticketPromedio`   | `0`               | No hay ventas válidas; evita dividir entre 0 y devolver `NaN`.           |
+| `ventasPorCiudad`  | `0`               | No hay filas que coincidan con la ciudad.                                   |
+
+### 3. Trazas manuales
+
+Traza de `totalVendido` sobre las primeras filas y la venta 8:
+
+| Paso | Venta | Cálculo con `valorVenta` | Total acumulado |
+| ---- | ----- | --------------------------- | --------------- |
+| 1    | id 1  | 2 × 42000 = 84000          | 84000           |
+| 2    | id 2  | 1 × 26000 = 26000          | 110000          |
+| 3    | id 8  | cantidad 0, se salta        | 110000          |
+
+Con las 12 filas el resultado manual es 985000, igual al del programa.
+
+Traza de `ventaMayor` sobre las filas que cambian el máximo:
+
+| Paso | Venta | Valor                | Mayor antes   | Mayor después |
+| ---- | ----- | -------------------- | ------------- | -------------- |
+| 1    | id 3  | 1 × 95000 = 95000   | `null`      | id 3           |
+| 2    | id 5  | 3 × 45000 = 135000  | id 3 (95000)  | id 5           |
+| 3    | id 7  | 1 × 120000 = 120000 | id 5 (135000) | id 5           |
+| 4    | id 10 | 4 × 42000 = 168000  | id 5 (135000) | id 10          |
+
+Resultado manual: registro completo de la venta 10, en Pereira, por 168000. Coincide con el programa.
+
+Nota del ticket: se descarta la venta 8, entonces el denominador es 11 y no 12: 985000 / 11 = 89545.4545..., redondeado a 89545.45.
+
+### 4. Pruebas ejecutadas (tres entradas)
+
+Ejecuté `node -e` con la muestra completa, `[ventas[0]]` y `[]`. Salida real:
+
+```text
+completa:
+  totalVendido: 985000
+  unidadesVendidas: 21
+  ventaMayor: { id: 10, ciudad: "Pereira", cantidad: 4, precio: 42000 }
+  ticketPromedio: 89545.45
+  ventasPorCiudad("medellín "): 356000
+
+un elemento:
+  totalVendido: 84000
+  unidadesVendidas: 2
+  ventaMayor: { id: 1, ciudad: "Medellín", cantidad: 2, precio: 42000 }
+  ticketPromedio: 84000
+  ventasPorCiudad("Medellín"): 84000
+
+arreglo vacío:
+  totalVendido: 0
+  unidadesVendidas: 0
+  ventaMayor: null
+  ticketPromedio: 0
+  ventasPorCiudad("Medellín"): 0
+
+valorVenta:
+  ventas[0]: 84000
+  ventas[7] (cantidad 0): 0
+  undefined: 0
+```
+
+No hubo `NaN` ni errores en ninguna de las tres entradas. `src/explorar.js` quedó igual porque este minireto solo pide los indicadores.

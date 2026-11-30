@@ -1,4 +1,4 @@
-const datos = require('./datos.js');
+const datos = require("./datos.js");
 
 function mostrarCantidadRegistros() {
   const cantidadRegistros = datos.ventas.length;
@@ -7,13 +7,13 @@ function mostrarCantidadRegistros() {
 
 function mostrarPrimerRegistro() {
   const primerRegistro = datos.ventas[0];
-  console.log('Primer registro de ventas:');
+  console.log("Primer registro de ventas:");
   console.log(primerRegistro);
 }
 
 function mostrarUltimoRegistro() {
   const ultimoRegistro = datos.ventas[datos.ventas.length - 1];
-  console.log('Último registro de ventas:');
+  console.log("Último registro de ventas:");
   console.log(ultimoRegistro);
 }
 
@@ -38,5 +38,5 @@ module.exports = {
   mostrarCantidadRegistros,
   mostrarPrimerRegistro,
   mostrarUltimoRegistro,
-  mostrarProductoPorIndice
+  mostrarProductoPorIndice,
 };
