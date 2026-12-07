@@ -182,6 +182,14 @@ class Analitica {
 
     return [...lista].sort((a, b) => b.valor - a.valor).slice(0, k);
   }
+
+  static ventasDelDia(ventas, fecha) {
+    if (typeof fecha !== "string") {
+      return [];
+    }
+
+    return ventas.filter((venta) => venta && venta.fecha === fecha);
+  }
 }
 
 module.exports = Analitica;

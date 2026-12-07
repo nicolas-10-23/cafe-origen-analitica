@@ -235,3 +235,43 @@ También comprobé vacio `[]` y un solo elemento: no hubo `NaN` y devolvieron `0
 **`k` mayor al total de productos:** confirmé que `slice(0, k)` devuelve los elementos disponibles sin error, así que no hace falta un caso especial.
 
 **Comprobaciones:** ejecuté `node --check` en `src/analitica.js` y `src/verificar.js`, corrí `node src/verificar.js` y probé muestra completa, un elemento y arreglo vacío. No hubo `NaN`.
+
+## MINIRETO 4
+
+### 1. Qué pedía el minireto
+
+Integrar las funciones en un reporte legible por consola, agregar `ventasDelDia`, reproducir/documentar dos errores reportados por la gerente y dejar la versión v0.1 ejecutable.
+
+### 2. Implementación del reporte
+
+- Agregué `ventasDelDia(ventas, fecha)` en `src/analitica.js`: compara la fecha de forma exacta (`venta.fecha === fecha`) y devuelve un arreglo nuevo con las ventas de ese día; si la fecha no es string o no hay coincidencias, devuelve `[]`.
+- Creé `src/reporte.js`: importa `ventas` y `Analitica`, da formato en pesos con `toLocaleString("es-CO")` y muestra cuatro secciones: resumen general, ventas por ciudad, unidades por producto y top 3 productos por valor.
+- Para el resumen por día usé `mostrarResumenDia(ventas, fecha)`: calcula indicadores con las funciones existentes sobre el resultado de `ventasDelDia`. Probé un día con ventas (`2026-09-04`) y un día sin ventas (`2026-09-07`). Cuando no hay ventas muestra mensaje claro y valores en 0.
+
+### 3. Depuración de errores reportados
+
+#### Error 1: Bogotá aparecía dos veces
+
+- **Síntoma:** en una versión preliminar, Bogotá salía como dos grupos distintos en el reporte por ciudad.
+- **Entrada que lo produce:** registros con `ciudad: "Bogotá"` y un caso con espacio/variación como `"Bogotá "` (o diferencia de escritura normalizable).
+- **Hipótesis:** se estaba agrupando por el string crudo, sin normalizar.
+- **Prueba realizada:** ejecuté `node -e "const {ventas}=require('./src/datos.js'); const A=require('./src/analitica.js'); console.log(A.totalPorCiudad(ventas));"` y obtuve una sola clave para Bogotá: `{ 'Medellín': 356000, 'Bogotá': 276000, Cali: 185000, Pereira: 168000 }`.
+- **Causa:** agrupar por texto sin limpiar espacios/mayúsculas genera claves distintas para la misma ciudad.
+- **Corrección:** normalizar con `trim().toLowerCase()` y mapear a nombre (`Medellín`, `Bogotá`, `Cali`, `Pereira`) en `totalPorCiudad`.
+
+#### Error 2: ticket promedio daba NaN en un día sin ventas
+
+- **Síntoma:** al filtrar un día sin ventas, el ticket promedio daba `NaN`.
+- **Entrada que lo produce:** `Analitica.ticketPromedio(Analitica.ventasDelDia(ventas, "2026-09-07"))`, es decir, un arreglo vacío.
+- **Hipótesis:** se estaba dividiendo el total entre 0 cuando no había ventas válidas.
+- **Prueba realizada:** ejecuté `node -e "const {ventas}=require('./src/datos.js'); const A=require('./src/analitica.js'); console.log(A.ventasDelDia(ventas,'2026-09-07')); console.log(A.ticketPromedio(A.ventasDelDia(ventas,'2026-09-07')));"` y obtuve `[]` y `0`.
+- **Causa:** división por cero cuando `ventasValidas` es 0.
+- **Corrección:** guardar `if (ventasValidas === 0) { return 0; }` antes de dividir en `ticketPromedio`; el reporte además muestra mensaje claro para día sin ventas.
+
+### 4. Comprobaciones, problemas y decisiones
+
+- **Comprobaciones:** ejecuté `node --check src/analitica.js` y `node --check src/reporte.js` (sin errores de sintaxis), `node src/reporte.js` (cuatro secciones, día `2026-09-04` con ventas y `2026-09-07` sin ventas con valores en 0, sin `NaN`/`undefined`/duplicados) y `node src/verificar.js` (siguió en `OK`).
+- **Decisión de fechas:** usé fechas que ya existen en `datos.js` (`2026-09-04` con ventas) y una que no existe (`2026-09-07`) para no inventar ni modificar datos crudos.
+- **Decisión de formato:** mostré valores en pesos con `toLocaleString("es-CO")` y un prefijo `$` para que el reporte se lea como informe.
+- **Decisión de diseño:** `ventasDelDia` solo filtra por fecha exacta y devuelve arreglo; el reporte reutiliza las funciones de `Analitica` en vez de recalcular lógica.
+- **Experiencia/problema:** al principio no tenía claro qué era exactamente “ticket promedio”; confirmé que es el promedio por venta válida (`total / ventasValidas`), no una factura. También usé pruebas rápidas con `node -e` para reproducir los errores reportados sin crear archivos temporales.
