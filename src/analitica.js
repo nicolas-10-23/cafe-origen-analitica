@@ -1,103 +1,187 @@
-function valorVenta(venta) {
-  if (!venta) {
-    return 0;
-  }
-
-  const cantidad = venta.cantidad;
-  const precio = venta.precio;
-
-  if (typeof cantidad !== "number" || typeof precio !== "number") {
-    return 0;
-  }
-
-  return cantidad * precio;
-}
-
-function totalVendido(ventas) {
-  let total = 0;
-
-  for (const venta of ventas) {
-    if (venta && venta.cantidad > 0) {
-      total += valorVenta(venta);
+class Analitica {
+  static valorVenta(venta) {
+    if (!venta) {
+      return 0;
     }
-  }
 
-  return total;
-}
+    const cantidad = venta.cantidad;
+    const precio = venta.precio;
 
-function unidadesVendidas(ventas) {
-  let unidades = 0;
-
-  for (const venta of ventas) {
-    if (venta && typeof venta.cantidad === "number") {
-      unidades += venta.cantidad;
+    if (typeof cantidad !== "number" || typeof precio !== "number") {
+      return 0;
     }
+
+    return cantidad * precio;
   }
 
-  return unidades;
-}
+  static totalVendido(ventas) {
+    let total = 0;
 
-function ventaMayor(ventas) {
-  let mayor = null;
-
-  for (const venta of ventas) {
-    if (
-      venta &&
-      venta.cantidad > 0 &&
-      (mayor === null || valorVenta(venta) > valorVenta(mayor))
-    ) {
-      mayor = venta;
+    for (const venta of ventas) {
+      if (venta && venta.cantidad > 0) {
+        total += this.valorVenta(venta);
+      }
     }
-  }
 
-  return mayor;
-}
-
-function ticketPromedio(ventas) {
-  let total = 0;
-  let ventasValidas = 0;
-
-  for (const venta of ventas) {
-    if (venta && venta.cantidad > 0) {
-      total += valorVenta(venta);
-      ventasValidas += 1;
-    }
-  }
-
-  if (ventasValidas === 0) {
-    return 0;
-  }
-
-  return Math.round((total / ventasValidas) * 100) / 100;
-}
-
-function ventasPorCiudad(ventas, ciudad) {
-  let total = 0;
-
-  if (typeof ciudad !== "string") {
     return total;
   }
 
-  const ciudadObjetivo = ciudad.trim().toLowerCase();
+  static unidadesVendidas(ventas) {
+    let unidades = 0;
 
-  for (const venta of ventas) {
-    if (
-      venta &&
-      typeof venta.ciudad === "string" &&
-      venta.ciudad.trim().toLowerCase() === ciudadObjetivo
-    ) {
-      total += valorVenta(venta);
+    for (const venta of ventas) {
+      if (venta && typeof venta.cantidad === "number") {
+        unidades += venta.cantidad;
+      }
     }
+
+    return unidades;
   }
 
-  return total;
+  static ventaMayor(ventas) {
+    let mayor = null;
+
+    for (const venta of ventas) {
+      if (
+        venta &&
+        venta.cantidad > 0 &&
+        (mayor === null || this.valorVenta(venta) > this.valorVenta(mayor))
+      ) {
+        mayor = venta;
+      }
+    }
+
+    return mayor;
+  }
+
+  static ticketPromedio(ventas) {
+    let total = 0;
+    let ventasValidas = 0;
+
+    for (const venta of ventas) {
+      if (venta && venta.cantidad > 0) {
+        total += this.valorVenta(venta);
+        ventasValidas += 1;
+      }
+    }
+
+    if (ventasValidas === 0) {
+      return 0;
+    }
+
+    return Math.round((total / ventasValidas) * 100) / 100;
+  }
+
+  static ventasPorCiudad(ventas, ciudad) {
+    let total = 0;
+
+    if (typeof ciudad !== "string") {
+      return total;
+    }
+
+    const ciudadObjetivo = ciudad.trim().toLowerCase();
+
+    for (const venta of ventas) {
+      if (
+        venta &&
+        typeof venta.ciudad === "string" &&
+        venta.ciudad.trim().toLowerCase() === ciudadObjetivo
+      ) {
+        total += this.valorVenta(venta);
+      }
+    }
+
+    return total;
+  }
+
+  static totalVendidoM(ventas) {
+    return ventas
+      .filter((venta) => venta && venta.cantidad > 0)
+      .reduce((total, venta) => total + this.valorVenta(venta), 0);
+  }
+
+  static unidadesVendidasM(ventas) {
+    return ventas.reduce((unidades, venta) => {
+      if (venta && typeof venta.cantidad === "number") {
+        return unidades + venta.cantidad;
+      }
+
+      return unidades;
+    }, 0);
+  }
+
+  static ventasPorCiudadM(ventas, ciudad) {
+    if (typeof ciudad !== "string") {
+      return 0;
+    }
+
+    const ciudadObjetivo = ciudad.trim().toLowerCase();
+
+    return ventas
+      .filter(
+        (venta) =>
+          venta &&
+          typeof venta.ciudad === "string" &&
+          venta.ciudad.trim().toLowerCase() === ciudadObjetivo
+      )
+      .reduce((total, venta) => total + this.valorVenta(venta), 0);
+  }
+
+  static totalPorCiudad(ventas) {
+    const nombresCiudad = {
+      "medellín": "Medellín",
+      "bogotá": "Bogotá",
+      "cali": "Cali",
+      "pereira": "Pereira",
+    };
+
+    return ventas.reduce((totales, venta) => {
+      if (!venta || venta.cantidad <= 0 || typeof venta.ciudad !== "string") {
+        return totales;
+      }
+
+      const clave = venta.ciudad.trim().toLowerCase();
+      const ciudad = nombresCiudad[clave] || venta.ciudad.trim();
+
+      totales[ciudad] = (totales[ciudad] || 0) + this.valorVenta(venta);
+      return totales;
+    }, {});
+  }
+
+  static unidadesPorProducto(ventas) {
+    return ventas.reduce((unidades, venta) => {
+      if (
+        !venta ||
+        typeof venta.producto !== "string" ||
+        typeof venta.cantidad !== "number"
+      ) {
+        return unidades;
+      }
+
+      const producto = venta.producto.trim();
+      unidades[producto] = (unidades[producto] || 0) + venta.cantidad;
+      return unidades;
+    }, {});
+  }
+
+  static topProductosPorValor(ventas, k) {
+    const totales = ventas.reduce((acumulado, venta) => {
+      if (!venta || venta.cantidad <= 0 || typeof venta.producto !== "string") {
+        return acumulado;
+      }
+
+      const producto = venta.producto.trim();
+      acumulado[producto] = (acumulado[producto] || 0) + this.valorVenta(venta);
+      return acumulado;
+    }, {});
+
+    const lista = Object.entries(totales).map(([producto, valor]) => ({
+      producto,
+      valor,
+    }));
+
+    return [...lista].sort((a, b) => b.valor - a.valor).slice(0, k);
+  }
 }
 
-module.exports = {
-  valorVenta,
-  totalVendido,
-  unidadesVendidas,
-  ventaMayor,
-  ticketPromedio,
-  ventasPorCiudad,
-};
+module.exports = Analitica;

@@ -181,3 +181,57 @@ valorVenta:
 ```
 
 No hubo `NaN` ni errores en ninguna de las tres entradas. `src/explorar.js` quedó igual porque este minireto solo pide los indicadores.
+
+## MINIRETO 3
+
+### 1. Qué pedía el minireto
+
+Reescribir indicadores con `map`, `filter` y `reduce`, demostrar que dan el mismo resultado que los ciclos, y construir agrupaciones/rankings con objetos como diccionarios y ordenamiento con criterio.
+
+### 2. Versiones con métodos y verificación
+
+Creé `totalVendidoM`, `unidadesVendidasM` y `ventasPorCiudadM` en `src/analitica.js` usando métodos de arreglo, con la misma regla de negocio que las versiones con ciclo.
+
+Para comprobarlo hice `src/verificar.js`: importa las mismas `ventas` y la clase `Analitica`, arma pares `[nombre, resultadoCiclo, resultadoMetodo]` llamando ambas versiones con los mismos datos y argumentos (incluido `"medellín "`), recorre los pares y compara con `===`. Si son idénticos imprime `OK`, si no `DIFERENTE`.
+
+### 3. Agrupaciones y ranking
+
+- `totalPorCiudad(ventas)`: devuelve un objeto diccionario con el total por ciudad. Solo cuenta ventas con `cantidad > 0` y normaliza con `trim().toLowerCase()` para agrupar; la clave se guarda con nombre canónico (`Medellín`, `Bogotá`, `Cali`, `Pereira`) para que “Bogotá” y “Bogotá ” quedaran en el mismo grupo.
+- `unidadesPorProducto(ventas)`: agrupa por `producto.trim()` y suma la cantidad cuando es número (misma lógica que `unidadesVendidas`).
+- `topProductosPorValor(ventas, k)`: suma `valorVenta` por producto contando solo ventas con `cantidad > 0`, convierte el diccionario con `Object.entries`, transforma con `map` a `{ producto, valor }`, copia con operador de propagación `[...lista]`, ordena de mayor a menor con `sort((a, b) => b.valor - a.valor)` y corta con `slice(0, k)`. Si `k` es mayor que la cantidad de productos, devuelve los disponibles.
+
+Resultados con la muestra completa:
+
+```text
+totalPorCiudad: { 'Medellín': 356000, 'Bogotá': 276000, Cali: 185000, Pereira: 168000 }
+topProductosPorValor(ventas, 3): [
+  { producto: 'Origen Huila 500 g', valor: 294000 },
+  { producto: 'Origen Sierra 500 g', valor: 225000 },
+  { producto: 'Prensa francesa', valor: 190000 }
+]
+```
+
+También comprobé vacio `[]` y un solo elemento: no hubo `NaN` y devolvieron `0`, `{}` o `[]` según el caso.
+
+### 4. Las cinco preguntas por función
+
+| Función                 | ¿Qué recorro?                                                   | ¿Qué filtro?                                                                                | ¿Qué transformo?                                                           | ¿Qué acumulo?                                                          | ¿Cómo agrupo?                                                         |
+| ------------------------ | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| `totalVendidoM`        | El arreglo `ventas`.                                            | Ventas que existen y tienen `cantidad > 0`.                                                 | Cada venta a su valor con `valorVenta(venta)`.                             | Un número `total` (reduce, inicial `0`).                            | No agrupa.                                                              |
+| `unidadesVendidasM`    | El arreglo `ventas`.                                            | Ventas que existen y cuya `cantidad` es número.                                            | No transforma el registro; toma `venta.cantidad`.                          | Un número `unidades` (reduce, inicial `0`).                         | No agrupa.                                                              |
+| `ventasPorCiudadM`     | El arreglo `ventas`.                                            | Ciudad string que, normalizada con `trim().toLowerCase()`, coincide con la ciudad objetivo. | Cada venta filtrada a su valor con `valorVenta(venta)`.                    | Un número `total` (reduce, inicial `0`).                            | No agrupa en objeto; filtra por una ciudad.                             |
+| `totalPorCiudad`       | El arreglo `ventas`.                                            | Ventas válidas (`cantidad > 0`) con `ciudad` string.                                     | La ciudad a clave normalizada/canónica.                                     | Un objeto diccionario `{ciudad: total}` (reduce, inicial `{}`).      | Por ciudad normalizada, acumulando `valorVenta`.                      |
+| `unidadesPorProducto`  | El arreglo `ventas`.                                            | Ventas con `producto` string y `cantidad` number.                                         | El producto a clave con `trim()`.                                          | Un objeto diccionario `{producto: unidades}` (reduce, inicial `{}`). | Por producto, acumulando `cantidad`.                                  |
+| `topProductosPorValor` | `ventas`, luego `Object.entries(totales)` y la lista mapeada. | Ventas válidas (`cantidad > 0`) con `producto` string.                                   | Diccionario -> pares `[producto, valor]` -> objetos `{producto, valor}`. | Un diccionario de totales y luego una lista ordenada.                    | Por producto sumando `valorVenta`; después ordena y corta top `k`. |
+
+### 5. Problemas, decisiones y experiencias
+
+**Uso de `static`:** quise evitar importar muchas funciones sueltas, así que agrupé todo en `class Analitica` con métodos `static`. Busqué cómo funcionaba: `static` permite llamar el método directo en la clase (`Analitica.totalVendido(...)`) sin crear una instancia con `new`. También sirve porque aquí no hay estado que guardar; cada método recibe datos y devuelve un resultado. Lo dejé documentado para no mezclar `static` con métodos de instancia.
+
+**Copia antes de ordenar:** `sort` muta el arreglo donde se ejecuta. Para no modificar nada, primero armé `lista` y luego devolví `[...lista].sort(...).slice(0, k)`; el spread que es el ... copia antes de ordenar. Verifiqué que `ventas` conservara su orden original después de llamar las funciones.
+
+**Normalización de ciudad:** decidí comparar con `trim().toLowerCase()` pero guardar la clave con nombre canónico (`Medellín`, `Bogotá`, `Cali`, `Pereira`) para que el resultado quedara limpio y sin grupos duplicados.
+
+**`k` mayor al total de productos:** confirmé que `slice(0, k)` devuelve los elementos disponibles sin error, así que no hace falta un caso especial.
+
+**Comprobaciones:** ejecuté `node --check` en `src/analitica.js` y `src/verificar.js`, corrí `node src/verificar.js` y probé muestra completa, un elemento y arreglo vacío. No hubo `NaN`.
