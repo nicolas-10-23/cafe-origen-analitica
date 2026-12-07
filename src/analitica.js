@@ -190,6 +190,68 @@ class Analitica {
 
     return ventas.filter((venta) => venta && venta.fecha === fecha);
   }
+
+  static primeraVenta(ventas, contador) {
+    contador.ops += 1;
+    return ventas[0] || null;
+  }
+
+  static totalVendidoContado(ventas, contador) {
+    let total = 0;
+
+    for (const venta of ventas) {
+      contador.ops += 1;
+
+      contador.ops += 1;
+      if (venta && venta.cantidad > 0) {
+        total += this.valorVenta(venta);
+      }
+    }
+
+    return total;
+  }
+
+  static ventaMayorContado(ventas, contador) {
+    let mayor = null;
+
+    for (const venta of ventas) {
+      contador.ops += 1;
+
+      contador.ops += 1;
+      if (venta && venta.cantidad > 0) {
+        contador.ops += 1;
+        if (mayor === null || this.valorVenta(venta) > this.valorVenta(mayor)) {
+          mayor = venta;
+        }
+      }
+    }
+
+    return mayor;
+  }
+
+  static totalPorCiudadContado(ventas, contador) {
+    const nombresCiudad = {
+      "medellín": "Medellín",
+      "bogotá": "Bogotá",
+      "cali": "Cali",
+      "pereira": "Pereira",
+    };
+
+    return ventas.reduce((totales, venta) => {
+      contador.ops += 1;
+
+      contador.ops += 1;
+      if (!venta || venta.cantidad <= 0 || typeof venta.ciudad !== "string") {
+        return totales;
+      }
+
+      const clave = venta.ciudad.trim().toLowerCase();
+      const ciudad = nombresCiudad[clave] || venta.ciudad.trim();
+
+      totales[ciudad] = (totales[ciudad] || 0) + this.valorVenta(venta);
+      return totales;
+    }, {});
+  }
 }
 
 module.exports = Analitica;

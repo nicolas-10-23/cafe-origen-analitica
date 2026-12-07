@@ -1,6 +1,8 @@
 # Bitácora: Cafe Origen Analítica
 
-## MINIRETO 1
+## DÍA 1
+
+### MINIRETO 1
 
 ### 1. Cómo empecé
 
@@ -50,7 +52,7 @@ Para mostrar ventas en el indice 4 al principio imprimía el objeto completo; lo
 
 Puse `console.table` al principio y los mensajes puntuales quedaban abajo. Lo moví al final para que primero salga lo que pedí y luego la tabla completa como comprobación.
 
-## MINIRETO 2
+### MINIRETO 2
 
 ### 1. Plan en pseudocódigo (escrito antes de programar)
 
@@ -182,7 +184,7 @@ valorVenta:
 
 No hubo `NaN` ni errores en ninguna de las tres entradas. `src/explorar.js` quedó igual porque este minireto solo pide los indicadores.
 
-## MINIRETO 3
+### MINIRETO 3
 
 ### 1. Qué pedía el minireto
 
@@ -236,7 +238,7 @@ También comprobé vacio `[]` y un solo elemento: no hubo `NaN` y devolvieron `0
 
 **Comprobaciones:** ejecuté `node --check` en `src/analitica.js` y `src/verificar.js`, corrí `node src/verificar.js` y probé muestra completa, un elemento y arreglo vacío. No hubo `NaN`.
 
-## MINIRETO 4
+### MINIRETO 4
 
 ### 1. Qué pedía el minireto
 
@@ -275,3 +277,76 @@ Integrar las funciones en un reporte legible por consola, agregar `ventasDelDia`
 - **Decisión de formato:** mostré valores en pesos con `toLocaleString("es-CO")` y un prefijo `$` para que el reporte se lea como informe.
 - **Decisión de diseño:** `ventasDelDia` solo filtra por fecha exacta y devuelve arreglo; el reporte reutiliza las funciones de `Analitica` en vez de recalcular lógica.
 - **Experiencia/problema:** al principio no tenía claro qué era exactamente “ticket promedio”; confirmé que es el promedio por venta válida (`total / ventasValidas`), no una factura. También usé pruebas rápidas con `node -e` para reproducir los errores reportados sin crear archivos temporales.
+
+## DÍA 2
+
+### MINIRETO 5
+
+### 1. Qué pedía el minireto
+
+Construir un generador de ventas realistas de tamaño `n`, crear versiones instrumentadas para contar operaciones básicas y medir cómo crece el trabajo cuando crecen los datos.
+
+### 2. Generador de datos
+
+Creé `src/generador.js` con `generarVentas(n)`, que devuelve un arreglo de `n` ventas con la misma estructura del Día 1: `id`, `fecha`, `cliente`, `producto`, `ciudad`, `cantidad`, `precio`.
+
+- Usé listas fijas de productos, ciudades, fechas y precios.
+- Dejé productos y precios pareados para que cada producto tenga su precio correcto.
+- El cliente se elige al azar entre `1` y `Math.max(1, Math.floor(n / 3))` clientes distintos (`C1`, `C2`, etc.).
+- La cantidad se genera con `Math.floor(Math.random() * 5) + 1`, o sea entre 1 y 5.
+- `producto`, `ciudad` y `fecha` se eligen al azar con `Math.random()` y `Math.floor()`.
+
+### 3. Regla para contar operaciones
+
+Usé un objeto contador por referencia: `contador = { ops: 0 }`. La regla fue:
+
+- sumar `1` por cada elemento visitado del arreglo;
+- sumar `1` por cada comparación/decisión importante (`if`).
+
+No conté operaciones internas de JavaScript; la idea fue medir el crecimiento con una regla simple y consistente en todas las funciones.
+
+### 4. Predicción antes de medir
+
+Si `n` se multiplica por 10:
+
+| Función                  | Predicción | Por qué                                                 |
+| ------------------------- | ----------- | -------------------------------------------------------- |
+| `primeraVenta`          | x1          | Solo mira la primera posición, no recorre el arreglo.   |
+| `totalVendidoContado`   | x10         | Recorre todas las ventas una vez.                        |
+| `ventaMayorContado`     | x10         | También recorre todas las ventas una vez.               |
+| `totalPorCiudadContado` | x10         | Recorre todas las ventas una vez y acumula en un objeto. |
+
+Esperaba crecimiento constante O(1) para la primera y lineal O(n) para las otras tres.
+
+### 5. Medición real
+
+Ejecuté `node src/medir.js` con `n = 100, 1000, 10000, 100000`.
+
+```text
+┌─────────┬────────┬──────────────┬──────────────┬────────────┬────────────────┐
+│ (index) │ n      │ primeraVenta │ totalVendido │ ventaMayor │ totalPorCiudad │
+├─────────┼────────┼──────────────┼──────────────┼────────────┼────────────────┤
+│ 0       │ 100    │ 1            │ 200          │ 300        │ 200            │
+│ 1       │ 1000   │ 1            │ 2000         │ 3000       │ 2000           │
+│ 2       │ 10000  │ 1            │ 20000        │ 30000      │ 20000          │
+│ 3       │ 100000 │ 1            │ 200000       │ 300000     │ 200000         │
+└─────────┴────────┴──────────────┴──────────────┴────────────┴────────────────┘
+```
+
+### 6. Comparación y clasificación Big O
+
+| Función                                    | Resultado al multiplicar n x10 | Clasificación | Justificación                                                                                                                                    |
+| ------------------------------------------- | ------------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `primeraVenta(ventas, contador)`          | 1, 1, 1, 1 (x1)                | O(1)           | Hace un acceso directo a `ventas[0]`; no usa ciclo ni depende de `n`.                                                                         |
+| `totalVendidoContado(ventas, contador)`   | 200, 2000, 20000, 200000 (x10) | O(n)           | Tiene un solo `for...of` que visita cada venta una vez; las operaciones crecen proporcionalmente a `n`.                                       |
+| `ventaMayorContado(ventas, contador)`     | 300, 3000, 30000, 300000 (x10) | O(n)           | También recorre una sola vez el arreglo; tiene una comparación extra cuando la venta es válida, por eso da más ops, pero sigue creciendo x10. |
+| `totalPorCiudadContado(ventas, contador)` | 200, 2000, 20000, 200000 (x10) | O(n)           | Usa un solo `reduce` sobre `ventas`; acumula en objeto por clave, sin bucles anidados.                                                        |
+
+Las predicciones coincidieron con la medición: las lineales crecieron aproximadamente 10 veces cuando `n` creció 10 veces, y la constante no creció.
+
+### 7. Problemas, decisiones y experiencias
+
+- **Precio por producto:** decidí parear producto y precio en el mismo objeto para no generar combinaciones raras (por ejemplo un producto con el precio de otro).
+- **Conteo de operaciones:** al principio podía contar casi todo, pero eso haría la regla confusa. Decidí contar solo visitas y comparaciones principales para que la medición fuera fácil de comparar.
+- **Por qué no O(n²):** revisé que ninguna función instrumentada tuviera un ciclo dentro de otro; todas hacen un solo recorrido, por eso no aparecieron saltos x100.
+- **Uso del Math.random:** `Math.random()` hace que los datos cambien en cada ejecución, pero la cantidad de operaciones no cambia porque depende de `n` y del recorrido, no de los valores aleatorios.
