@@ -487,6 +487,158 @@ El reporte se pone lento porque, para revisar el historial, el sistema compara c
 
 - **No optimizar la función:** dejé la lógica original con ciclos anidados e `includes` porque el reto pedía diagnosticarla, no arreglarla.
 - **Qué conté como comparación:** en la traza conté la comparación visible `ventas[i].cliente === ventas[j].cliente`; dejé `includes` como costo oculto aparte para no mezclar las dos cosas.
-- **Ruido en la medición:** los tiempos no dieron exactamente x4 en cada salto; aun así la tendencia cuadrática se vio clara y la comprobación con 100.000 salió cerca de lo estimado.
+- **Ruido en la medición:** los tiempos no dieron exactamente x4 en cada salto; aun así la tendencia cuadrática se vio clara y la comprobación con 100.000 salió cerca de la estimación.
 - **Ejecución de 100.000:** solo la ejecuté porque la estimación daba 1,11 minutos, o sea menos de 2 minutos. No ejecuté 1.000.000 porque la estimación daba cerca de 1,85 horas.
 - **Script de medición:** creé `src/medir-recurrentes.js` para que la medición quede reproducible, igual que hicimos con `src/medir.js` en el MiniReto 5.
+
+### MINIRETO 7
+
+### 1. Qué pedía el minireto
+
+Revisar una función que calcula el total por ciudad encadenando varios métodos. El código se lee bien, pero el líder preguntó cuántas veces se recorre el arreglo y cuántos arreglos nuevos se crean, porque la plataforma va a correr en un servidor con memoria limitada.
+
+El objetivo fue comparar una versión encadenada con una de una sola pasada, mirar tiempo y espacio, y clasificar la memoria que usan las funciones del motor.
+
+### 2. Las dos versiones
+
+Agregué las dos en `src/analitica.js` como métodos `static`, con la misma regla de `ventasPorCiudad`: normalizar ciudad con `trim().toLowerCase()`, ignorar ciudades que no sean texto y sumar `valorVenta` (si la cantidad es 0, ese valor suma 0, igual que la función original).
+
+**Versión encadenada (`totalCiudadCadena`):**
+
+```js
+static totalCiudadCadena(ventas, ciudad) {
+  if (typeof ciudad !== "string") {
+    return 0;
+  }
+
+  const ciudadObjetivo = ciudad.trim().toLowerCase();
+
+  return ventas
+    .map((venta) => ({
+      ...venta,
+      ciudad:
+        venta && typeof venta.ciudad === "string"
+          ? venta.ciudad.trim().toLowerCase()
+          : "",
+    }))
+    .filter((venta) => venta.ciudad === ciudadObjetivo)
+    .map((venta) => this.valorVenta(venta))
+    .reduce((total, valor) => total + valor, 0);
+}
+```
+
+**Versión de una sola pasada (`totalCiudadUnaPasada`):**
+
+```js
+static totalCiudadUnaPasada(ventas, ciudad) {
+  let total = 0;
+
+  if (typeof ciudad !== "string") {
+    return total;
+  }
+
+  const ciudadObjetivo = ciudad.trim().toLowerCase();
+
+  for (const venta of ventas) {
+    if (
+      venta &&
+      typeof venta.ciudad === "string" &&
+      venta.ciudad.trim().toLowerCase() === ciudadObjetivo
+    ) {
+      total += this.valorVenta(venta);
+    }
+  }
+
+  return total;
+}
+```
+
+La encadenada usa `map`, `filter`, `map` y `reduce` como pedía el reto. La de una pasada usa un solo `for...of` y no crea arreglos intermedios.
+
+### 3. Comprobación con 10.000 ventas
+
+Generé 10.000 ventas con `generarVentas(10000)` y comparé ambas funciones con la misma ciudad:
+
+```text
+{
+  n: 10000,
+  ciudad: 'medellín',
+  cadena: 493597000,
+  unaPasada: 493597000,
+  iguales: true
+}
+```
+
+También las probé con los 12 datos del Día 1 (`"medellín "`), con un solo elemento y con arreglo vacío. En todos los casos devolvieron el mismo valor:
+
+```text
+Día 1 ("medellín "): 356000 / 356000
+Un elemento:         84000 / 84000
+Arreglo vacío:       0 / 0
+```
+
+No hubo `NaN`.
+
+### 4. Recorridos y arreglos intermedios
+
+| Versión                 | Qué hace                                                                            | Recorridos completos |                                                       Arreglos nuevos creados | Tiempo Big O  | Espacio extra Big O |
+| ------------------------ | ------------------------------------------------------------------------------------ | -------------------: | ----------------------------------------------------------------------------: | ------------- | ------------------- |
+| `totalCiudadCadena`    | `map` normaliza, `filter` deja la ciudad, `map` calcula valor, `reduce` suma |                    4 | 3 (el arreglo del primer `map`, el del `filter` y el del segundo `map`) | O(4n) -> O(n) | O(3n) -> O(n)       |
+| `totalCiudadUnaPasada` | un `for...of` que revisa y acumula                                                 |                    1 |                                                                             0 | O(n)          | O(1)                |
+
+En la cadena, `reduce` también recorre, pero ya no crea un arreglo nuevo; por eso el conteo queda en 4 recorridos y 3 arreglos intermedios.
+
+### 5. Por qué O(4n) se simplifica a O(n)
+
+Aunque la versión encadenada pasa 4 veces por los datos, cada pasada sigue siendo proporcional a `n`. En Big O no nos importa la constante (el 4), porque lo que queremos describir es cómo crece el trabajo cuando `n` crece mucho.
+
+La regla de simplificación es: se eliminan las constantes multiplicativas. Entonces:
+
+`O(4n) = O(n)`
+
+Eso no significa que las dos versiones tarden exactamente lo mismo en la práctica; significa que las dos crecen de forma lineal. La diferencia importante aquí no está en la categoría de tiempo, sino en la memoria extra.
+
+### 6. Clasificación espacial del motor
+
+Revisé las funciones `static` del motor en `src/analitica.js`. Llamé `n` al tamaño de `ventas`, `k` al tamaño del resultado filtrado, `m` a la cantidad de ciudades distintas, `p` a la cantidad de productos distintos y `r` a la cantidad de clientes recurrentes.
+
+| Función                  | Memoria adicional                                       | Clasificación        | Justificación                                                                                          |
+| ------------------------- | ------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------- |
+| `valorVenta`            | variables locales                                       | O(1)                  | Solo lee un registro y devuelve un número.                                                             |
+| `totalVendido`          | acumulador                                              | O(1)                  | Recorre y suma en una variable.                                                                         |
+| `unidadesVendidas`      | acumulador                                              | O(1)                  | Recorre y suma en una variable.                                                                         |
+| `ventaMayor`            | referencia al mayor                                     | O(1)                  | Guarda una referencia, no copia el arreglo.                                                             |
+| `ticketPromedio`        | acumulador y contador                                   | O(1)                  | Solo números auxiliares.                                                                               |
+| `ventasPorCiudad`       | acumulador y ciudad normalizada                         | O(1)                  | No crea arreglos ni objetos proporcionales a `n`.                                                     |
+| `totalVendidoM`         | arreglo de `filter`                                   | O(n) peor caso        | `filter` crea un arreglo intermedio antes del `reduce`.                                             |
+| `unidadesVendidasM`     | acumulador                                              | O(1)                  | El `reduce` solo lleva un número.                                                                    |
+| `ventasPorCiudadM`      | arreglo de `filter`                                   | O(n) peor caso        | `filter` crea un arreglo intermedio antes del `reduce`.                                             |
+| `totalPorCiudad`        | objeto diccionario                                      | O(m)                  | Crea un objeto con una llave por ciudad distinta (proporcional a ciudades, no guarda todas las ventas). |
+| `unidadesPorProducto`   | objeto diccionario                                      | O(p)                  | Crea un objeto con una llave por producto distinto.                                                     |
+| `topProductosPorValor`  | diccionario + `entries` + `map` + copia de `sort` | O(p)                  | Guarda totales por producto y luego crea listas proporcionales a la cantidad de productos.              |
+| `ventasDelDia`          | arreglo filtrado                                        | O(k) (O(n) peor caso) | `filter` devuelve un arreglo nuevo con las ventas del día.                                           |
+| `primeraVenta`          | ninguna estructura nueva                                | O(1)                  | Solo lee la posición 0.                                                                                |
+| `totalVendidoContado`   | acumulador y contador                                   | O(1)                  | Igual que `totalVendido`, con contador.                                                               |
+| `ventaMayorContado`     | referencia y contador                                   | O(1)                  | Igual que `ventaMayor`, con contador.                                                                 |
+| `totalPorCiudadContado` | objeto diccionario y contador                           | O(m)                  | Igual que `totalPorCiudad`, con contador.                                                             |
+| `clientesRecurrentes`   | arreglo `recurrentes`                                 | O(r) (O(n) peor caso) | Guarda clientes repetidos encontrados; en el peor caso crece con los datos.                             |
+| `totalCiudadCadena`     | 3 arreglos intermedios                                  | O(n)                  | Cada `map/filter` crea un arreglo nuevo.                                                              |
+| `totalCiudadUnaPasada`  | acumulador y ciudad normalizada                         | O(1)                  | No crea arreglos intermedios.                                                                           |
+
+Las que más atención piden son `totalPorCiudad` y `topProductosPorValor`: no guardan copias completas de las ventas, pero sí crean estructuras que crecen según categorías distintas (ciudades o productos). En este dataset son pocas, pero la clasificación correcta es proporcional a esas categorías.
+
+### 7. Decisión final
+
+Dejaría `totalCiudadUnaPasada` como la versión principal en el motor.
+
+La versión encadenada se lee muy bien porque cada paso dice qué hace (`normalizar`, `filtrar`, `calcular`, `sumar`), y por eso la conservo como evidencia de la comparación. Pero crea 3 arreglos intermedios por cada consulta. Con 10.000 ventas no duele mucho; con historiales grandes y un servidor con memoria limitada, eso significa reservar memoria extra varias veces para llegar al mismo número.
+
+La de una pasada da el mismo resultado, también es fácil de leer y usa memoria extra constante O(1). Como el objetivo del motor es calcular indicadores sobre datos que pueden crecer, prefiero la versión que cuida mejor los recursos.
+
+### 8. Problemas, decisiones y experiencias
+
+- **Regla de negocio:** mantuve la misma regla de `ventasPorCiudad` (normalizar ciudad y usar `valorVenta`) para que la comparación fuera "justa" entre las dos versiones.
+- **Conteo de arreglos:** conté solo los arreglos nuevos creados por la cadena (`map`, `filter`, `map`). `reduce` recorre pero no crea otro arreglo.
+- **Constantes en Big O:** al principio puede parecer que O(4n) es “peor” que O(n), pero Big O describe el crecimiento; por eso la simplificación elimina la constante.
+- **Clasificación espacial:** tuve que separar “constante” de “proporcional”. No todas las proporcionales son O(n): algunas son O(m) o O(p), porque crecen con ciudades/productos distintos, no con cada venta. Aun así son memoria adicional que depende de los datos.
+- **Verificación:** confirmé igualdad con 10.000 ventas generadas, probé Día 1/un elemento/vacío, corrí `node --check` en los `.js` y `node src/verificar.js` siguió en OK.

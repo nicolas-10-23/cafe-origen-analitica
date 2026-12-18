@@ -269,6 +269,48 @@ class Analitica {
 
     return recurrentes;
   }
+
+  static totalCiudadCadena(ventas, ciudad) {
+    if (typeof ciudad !== "string") {
+      return 0;
+    }
+
+    const ciudadObjetivo = ciudad.trim().toLowerCase();
+
+    return ventas
+      .map((venta) => ({
+        ...venta,
+        ciudad:
+          venta && typeof venta.ciudad === "string"
+            ? venta.ciudad.trim().toLowerCase()
+            : "",
+      }))
+      .filter((venta) => venta.ciudad === ciudadObjetivo)
+      .map((venta) => this.valorVenta(venta))
+      .reduce((total, valor) => total + valor, 0);
+  }
+
+  static totalCiudadUnaPasada(ventas, ciudad) {
+    let total = 0;
+
+    if (typeof ciudad !== "string") {
+      return total;
+    }
+
+    const ciudadObjetivo = ciudad.trim().toLowerCase();
+
+    for (const venta of ventas) {
+      if (
+        venta &&
+        typeof venta.ciudad === "string" &&
+        venta.ciudad.trim().toLowerCase() === ciudadObjetivo
+      ) {
+        total += this.valorVenta(venta);
+      }
+    }
+
+    return total;
+  }
 }
 
 module.exports = Analitica;
