@@ -714,3 +714,156 @@ Hablé con un compañero y revisamos el informe.
 
 - **Tiempos variables:** una medición puntual puede salir rara (por ejemplo `totalCiudadUnaPasada` en esta corrida). Por eso dejé la evidencia estructural y la tendencia de MR5/MR6/MR7, no solo un número suelto.
 - **No implementar la mejora:** el plan pedía describir la idea, no codificarla; además convenía dejar `clientesRecurrentes` como evidencia del diagnóstico.
+
+### MINIRETO 9
+
+### 1. Qué pedía el minireto
+
+El marketplace exige que el reporte responda en menos de un segundo con 100.000 ventas. La versión actual de clientes recurrentes tardaba minutos. Tocaba aplicar el método de resolución de retos y optimizar usando una estructura de búsqueda rápida (`Set` y `Map`).
+
+### 2. Método de resolución (las 6 fases)
+
+#### Fase 1: Entender
+
+- **Entrada:** `ventas`, un arreglo de objetos venta (con `cliente`, entre otros campos).
+- **Salida:** una lista con los clientes que compraron más de una vez (clientes recurrentes), sin repetirlos.
+- **Restricciones:** debe responder en menos de 1 segundo con 100.000 ventas. El servidor tiene memoria limitada (del reto anterior), así que también importa no desperdiciar recursos.
+- **Casos borde:** arreglo vacío `[]` -> `[]`; una sola venta -> `[]`; ninguna compra repetida -> `[]`; todos repiten -> devuelve esos clientes una vez.
+
+#### Fase 2: Ejemplos
+
+Con los datos del Día 1 (12 ventas), los clientes que aparecen más de una vez son `C01`, `C02` y `C03`. `C06` aparece una vez (y además con cantidad 0, pero la función mira el cliente, no la cantidad).
+
+Ejemplo borde pequeño:
+
+```js
+[
+  { cliente: "C01" },
+  { cliente: "C02" },
+  { cliente: "C01" }
+]
+// salida esperada: ["C01"]
+```
+
+#### Fase 3: Fuerza bruta
+
+La versión original (`clientesRecurrentes`) compara cada venta con todas las siguientes usando dos ciclos anidados y revisa con `includes` si ya estaba guardado:
+
+- comparaciones de pares: `n * (n - 1) / 2` -> **O(n²)** en tiempo.
+- `includes` recorre el arreglo `recurrentes` -> costo extra en el peor caso.
+- memoria: arreglo `recurrentes` -> **O(r)** (hasta O(n) en peor caso).
+- evidencia MR6: 16.000 ventas tardó 1.708 s y 100.000 tardó 68.7 s.
+
+#### Fase 4: Idea de optimización
+
+El trabajo repetido era comparar todos contra todos y volver a buscar en `recurrentes` con `includes`. La idea: guardar los clientes ya vistos en una estructura con búsqueda rápida.
+
+- Con `Set`: recuerdo qué clientes ya vi. Si lo vuelvo a ver, va al `Set` de recurrentes. No comparo pares.
+- Con `Map`: cuento cuántas compras tiene cada cliente en una pasada y luego saco los que tienen más de 1.
+
+#### Fase 5: Implementar
+
+Agregué en `src/analitica.js`:
+
+```js
+static clientesRecurrentesSet(ventas) {
+  const vistos = new Set();
+  const recurrentes = new Set();
+
+  for (const venta of ventas) {
+    if (!venta) {
+      continue;
+    }
+
+    const cliente = venta.cliente;
+
+    if (vistos.has(cliente)) {
+      recurrentes.add(cliente);
+    } else {
+      vistos.add(cliente);
+    }
+  }
+
+  if (recurrentes.size === 0) {
+    return [];
+  }
+
+  return [...recurrentes];
+}
+
+static comprasPorCliente(ventas) {
+  const conteo = new Map();
+
+  for (const venta of ventas) {
+    if (!venta) {
+      continue;
+    }
+
+    const cliente = venta.cliente;
+
+    if (conteo.has(cliente)) {
+      conteo.set(cliente, conteo.get(cliente) + 1);
+    } else {
+      conteo.set(cliente, 1);
+    }
+  }
+
+  return conteo;
+}
+
+static clientesRecurrentesMap(ventas) {
+  const conteo = this.comprasPorCliente(ventas);
+  const recurrentes = [];
+
+  for (const [cliente, cantidad] of conteo) {
+    if (cantidad > 1) {
+      recurrentes.push(cliente);
+    }
+  }
+
+  return recurrentes;
+}
+```
+
+`clientesRecurrentesSet` usa `Set` con `add`, `has` y `size`. `comprasPorCliente` usa `Map` con `set`, `get` y `has`. `clientesRecurrentesMap` obtiene los recurrentes a partir de ese `Map`.
+
+#### Fase 6: Probar
+
+Verifiqué que las tres versiones devuelven los mismos clientes (comparando resultados ordenados, porque el orden puede cambiar):
+
+- **Día 1 (12 ventas):** original, Set y Map -> `["C01", "C02", "C03"]` (iguales).
+- **5.000 ventas generadas:** las tres devolvieron la misma lista ordenada (1322 clientes recurrentes en esa corrida).
+- **Vacío y 1 elemento:** `[]` en las versiones nuevas, igual que la original.
+
+### 3. Medición comparativa
+
+Medí con `src/medir-recurrentes-opt.js` (`console.time`/`console.timeEnd`, `generarVentas(n)`). La original no se ejecutó en 100.000 porque ya medía 68.7 s en MR6 (no razonable para esta prueba).
+
+| n | Original (anidada + includes) | Set (vistos + recurrentes) | Map (conteo por cliente) |
+| -: | ----------------------------: | -------------------------: | -----------------------: |
+| 1.000 | 7.531 ms | 0.402 ms | 0.895 ms |
+| 10.000 | 529.873 ms | 2.552 ms | 2.606 ms |
+| 100.000 | 68.675 s (MR6, omitida aquí) | 33.679 ms | 14.230 ms |
+
+### 4. Qué muestra la tabla
+
+- La original crece de forma cuadrática: al pasar de 1.000 a 10.000 (x10 en datos) pasó de 7.5 ms a 529.9 ms (x70 aprox. en esa corrida), y a 100.000 ya se va a decenas de segundos/minuto. La tendencia real confirmada en MR6 es O(n²).
+- Las versiones con `Set` y `Map` crecen de forma lineal: al pasar de 10.000 a 100.000 (x10) pasaron de ~2.5 ms a ~14-34 ms. Siguen muy por debajo de 1 segundo.
+- Con 100.000 ventas, `Set` y `Map` cumplen la exigencia del marketplace (< 1 segundo).
+
+### 5. Intercambio entre tiempo y memoria
+
+La optimización cambia tiempo por memoria:
+
+- **Antes (original):** tiempo O(n²) porque compara pares y busca con `includes`; memoria extra O(r) para la lista de recurrentes.
+- **Ahora (Set/Map):** tiempo O(n) porque hace una sola pasada; memoria extra O(u), donde `u` es la cantidad de clientes únicos (el `Set` de vistos y/o el `Map` de conteo guardan clientes).
+
+Es un intercambio conveniente: se usa un poco más de memoria para guardar quién ya apareció, pero se elimina el trabajo repetido. En un servidor con memoria limitada sigue siendo razonable porque la memoria crece proporcional a clientes únicos, no al cuadrado de las ventas; y el tiempo baja de minutos a milisegundos.
+
+### 6. Problemas, decisiones y experiencias
+
+- **Orden del resultado:** `Set` y `Map` pueden devolver clientes en orden diferente al de la original. Por eso en las pruebas comparé los arreglos ordenados.
+- **100.000 en la original:** no la ejecuté en esta medición porque MR6 ya mostró que tarda ~68.7 s; dejé ese dato en la tabla.
+- **`comprasPorCliente`:** lo dejé como método aparte porque el enunciado lo pedía y además deja útil el conteo por cliente para otros reportes.
+- **Uso de `size`:** en la versión con `Set` usé `recurrentes.size` para cumplir el requisito y dejar claro el caso vacío.
+- **Verificación:** `node --check` en `src/analitica.js` y `src/medir-recurrentes-opt.js`, pruebas con Día 1/5.000/[]/1 elemento y medición comparativa ejecutada.

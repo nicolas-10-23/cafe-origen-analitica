@@ -311,6 +311,64 @@ class Analitica {
 
     return total;
   }
+
+  static clientesRecurrentesSet(ventas) {
+    const vistos = new Set();
+    const recurrentes = new Set();
+
+    for (const venta of ventas) {
+      if (!venta) {
+        continue;
+      }
+
+      const cliente = venta.cliente;
+
+      if (vistos.has(cliente)) {
+        recurrentes.add(cliente);
+      } else {
+        vistos.add(cliente);
+      }
+    }
+
+    if (recurrentes.size === 0) {
+      return [];
+    }
+
+    return [...recurrentes];
+  }
+
+  static comprasPorCliente(ventas) {
+    const conteo = new Map();
+
+    for (const venta of ventas) {
+      if (!venta) {
+        continue;
+      }
+
+      const cliente = venta.cliente;
+
+      if (conteo.has(cliente)) {
+        conteo.set(cliente, conteo.get(cliente) + 1);
+      } else {
+        conteo.set(cliente, 1);
+      }
+    }
+
+    return conteo;
+  }
+
+  static clientesRecurrentesMap(ventas) {
+    const conteo = this.comprasPorCliente(ventas);
+    const recurrentes = [];
+
+    for (const [cliente, cantidad] of conteo) {
+      if (cantidad > 1) {
+        recurrentes.push(cliente);
+      }
+    }
+
+    return recurrentes;
+  }
 }
 
 module.exports = Analitica;
