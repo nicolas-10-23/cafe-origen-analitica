@@ -350,3 +350,143 @@ Las predicciones coincidieron con la medición: las lineales crecieron aproximad
 - **Conteo de operaciones:** al principio podía contar casi todo, pero eso haría la regla confusa. Decidí contar solo visitas y comparaciones principales para que la medición fuera fácil de comparar.
 - **Por qué no O(n²):** revisé que ninguna función instrumentada tuviera un ciclo dentro de otro; todas hacen un solo recorrido, por eso no aparecieron saltos x100.
 - **Uso del Math.random:** `Math.random()` hace que los datos cambien en cada ejecución, pero la cantidad de operaciones no cambia porque depende de `n` y del recorrido, no de los valores aleatorios.
+
+### MINIRETO 6
+
+### 1. Qué pedía el minireto
+
+Diagnosticar una función que encuentra clientes recurrentes (los que compraron más de una vez). La función del compañero usa ciclos anidados e `includes`; con pocos datos funciona, pero con historial anual se pone lenta. Tocaba entender por qué, medirlo y estimar qué pasaría con volúmenes más grandes.
+
+### 2. Función agregada al motor
+
+Agregué `clientesRecurrentes(ventas)` en `src/analitica.js` como método `static`, dejando la misma lógica que escribió "el compañero" (sin optimizarla), porque el objetivo era diagnosticarla:
+
+```js
+static clientesRecurrentes(ventas) {
+  const recurrentes = [];
+
+  for (let i = 0; i < ventas.length; i++) {
+    for (let j = i + 1; j < ventas.length; j++) {
+      if (
+        ventas[i].cliente === ventas[j].cliente &&
+        !recurrentes.includes(ventas[i].cliente)
+      ) {
+        recurrentes.push(ventas[i].cliente);
+      }
+    }
+  }
+
+  return recurrentes;
+}
+```
+
+La dejé en el motor para seguir el mismo patrón de los otros miniretos (una sola clase `Analitica` con métodos `static` puros).
+
+### 3. Verificación con los datos del Día 1
+
+Probé la función con las tres entradas que venimos usando:
+
+```text
+Analitica.clientesRecurrentes(ventas)      -> [ 'C01', 'C02', 'C03' ]
+Analitica.clientesRecurrentes([ventas[0]]) -> []
+Analitica.clientesRecurrentes([])           -> []
+```
+
+Con los 12 datos del Día 1 devolvió `C01`, `C02` y `C03`, que son los clientes que aparecen más de una vez. Con un solo elemento y con arreglo vacío devolvió `[]`, sin errores ni `NaN`.
+
+### 4. Traza manual con 5 ventas
+
+Usé este arreglo pequeño para contar las comparaciones reales:
+
+```js
+[
+  { cliente: "C01" }, // i=0
+  { cliente: "C02" }, // i=1
+  { cliente: "C01" }, // i=2
+  { cliente: "C03" }, // i=3
+  { cliente: "C02" }, // i=4
+]
+```
+
+Conté como comparación cada vez que se evalúa `ventas[i].cliente === ventas[j].cliente`:
+
+| #  | i (cliente) | j (cliente) | ¿Son iguales? | `includes` sobre `recurrentes` | `recurrentes` antes | Acción    |
+| -- | ----------- | ----------- | -------------- | ---------------------------------- | --------------------- | ---------- |
+| 1  | 0 (C01)     | 1 (C02)     | no             | no se llega a agregar              | []                    | ninguna    |
+| 2  | 0 (C01)     | 2 (C01)     | sí            | false                              | []                    | agrega C01 |
+| 3  | 0 (C01)     | 3 (C03)     | no             | no agrega                          | ["C01"]               | ninguna    |
+| 4  | 0 (C01)     | 4 (C02)     | no             | no agrega                          | ["C01"]               | ninguna    |
+| 5  | 1 (C02)     | 2 (C01)     | no             | no agrega                          | ["C01"]               | ninguna    |
+| 6  | 1 (C02)     | 3 (C03)     | no             | no agrega                          | ["C01"]               | ninguna    |
+| 7  | 1 (C02)     | 4 (C02)     | sí            | false                              | ["C01"]               | agrega C02 |
+| 8  | 2 (C01)     | 3 (C03)     | no             | no agrega                          | ["C01","C02"]         | ninguna    |
+| 9  | 2 (C01)     | 4 (C02)     | no             | no agrega                          | ["C01","C02"]         | ninguna    |
+| 10 | 3 (C03)     | 4 (C02)     | no             | no agrega                          | ["C01","C02"]         | ninguna    |
+
+Resultado: `["C01", "C02"]`. Total de comparaciones de clientes: **10**.
+
+**Generalización:** el ciclo externo toma cada posición `i` y el interno la compara con todas las que vienen después (`j = i + 1`). Eso da:
+
+`(n - 1) + (n - 2) + ... + 1 = n * (n - 1) / 2`
+
+Para `n = 5`: `5 * 4 / 2 = 10`, que coincide con la traza. Cuando `n` crece, esta cantidad crece de forma cuadrática.
+
+### 5. Medición de tiempo
+
+Para medir usé el generador del MiniReto 5 (`generarVentas(n)`) y creé `src/medir-recurrentes.js` con `console.time` / `console.timeEnd`.
+
+|      n | Tiempo medido | Qué pasó al duplicar n |
+| -----: | ------------: | ------------------------ |
+|  1.000 |     19.858 ms | base                     |
+|  2.000 |     33.118 ms | x1.67 respecto a 1.000   |
+|  4.000 |     81.600 ms | x2.46 respecto a 2.000   |
+|  8.000 |    452.168 ms | x5.54 respecto a 4.000   |
+| 16.000 |       1.708 s | x3.78 respecto a 8.000   |
+
+Los tiempos no salen exactos por el ruido normal de ejecución (carga del equipo, motor de JS, etc.), pero la tendencia se ve clara: al duplicar `n`, el tiempo sube aproximadamente por cuatro.
+
+### 6. Análisis de complejidad
+
+La función tiene dos ciclos anidados: por cada venta el segundo ciclo vuelve a recorrer las ventas siguientes. Eso produce `n * (n - 1) / 2` comparaciones, que en notación Big O se simplifica a **O(n²)**.
+
+La relación con la tabla es esta: si `n` se duplica, `n²` se multiplica por `2² = 4`. Por eso el tiempo no se duplica, sino que tiende a cuadruplicarse. Esa es la señal típica de un crecimiento cuadrático.
+
+### 7. Estimación para 100.000 y 1.000.000
+
+Usé la medición real de `n = 16.000` (`1.708 ms = 1.708 s`) y la regla cuadrática:
+
+`T(n) = T(16.000) * (n / 16.000)^2`
+
+| n objetivo | Cálculo                                                | Estimación                                       |
+| ---------: | ------------------------------------------------------- | ------------------------------------------------- |
+|    100.000 | 1.708 ms * (100.000 / 16.000)^2 = 1.708 ms * 39.0625    | 66.718,75 ms = 66,72 s = 1,11 min                 |
+|  1.000.000 | 1.708 ms * (1.000.000 / 16.000)^2 = 1.708 ms * 3.906,25 | 6.671.875 ms = 6.671,9 s = 111,2 min = 1,85 horas |
+
+La estimación de 100.000 fue menor a 2 minutos, así que la ejecuté para comprobar:
+
+```text
+clientesRecurrentes n=100000: 1:08.675 (m:ss.mmm)
+recurrentes: 26685
+```
+
+El resultado real fue `68,675 s`, muy cerca de la estimación (`66,72 s`). Eso confirma que el crecimiento cuadrático explica bien el comportamiento.
+
+### 8. Costo oculto: `includes`
+
+Además de los dos ciclos, la función usa `recurrentes.includes(ventas[i].cliente)`. `includes` no es gratis: también recorre el arreglo `recurrentes` buscando el cliente.
+
+En el peor caso (muchos clientes distintos y casi todos recurrentes), `recurrentes` crece y cada `includes` puede revisar más elementos. Eso significa que la comparación principal ya cuesta O(n²) por los ciclos, y encima se suma el trabajo de `includes` sobre una lista que también puede crecer. En ese peor caso el costo real puede acercarse a algo peor que O(n²) (por ejemplo O(n² * m), donde `m` es el tamaño de `recurrentes`).
+
+Por eso esta función se vuelve pesada no solo por los ciclos anidados, sino también por la búsqueda repetida dentro de `recurrentes`.
+
+### 9. Conclusión para la gerente
+
+El reporte se pone lento porque, para revisar el historial, el sistema compara cada compra con muchas otras compras del mismo archivo. Cuando el historial crece un poco, la cantidad de comparaciones crece mucho más rápido. Con pocos datos parece instantáneo, pero con 100.000 ventas ya tarda alrededor de un minuto y con 1.000.000 podría tardar cerca de dos horas. No es un fallo del computador: es la forma en que está hecha la búsqueda, que se vuelve cada vez más costosa a medida que aumenta el historial.
+
+### 10. Problemas, decisiones y experiencias
+
+- **No optimizar la función:** dejé la lógica original con ciclos anidados e `includes` porque el reto pedía diagnosticarla, no arreglarla.
+- **Qué conté como comparación:** en la traza conté la comparación visible `ventas[i].cliente === ventas[j].cliente`; dejé `includes` como costo oculto aparte para no mezclar las dos cosas.
+- **Ruido en la medición:** los tiempos no dieron exactamente x4 en cada salto; aun así la tendencia cuadrática se vio clara y la comprobación con 100.000 salió cerca de lo estimado.
+- **Ejecución de 100.000:** solo la ejecuté porque la estimación daba 1,11 minutos, o sea menos de 2 minutos. No ejecuté 1.000.000 porque la estimación daba cerca de 1,85 horas.
+- **Script de medición:** creé `src/medir-recurrentes.js` para que la medición quede reproducible, igual que hicimos con `src/medir.js` en el MiniReto 5.
