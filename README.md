@@ -1,44 +1,76 @@
-# Cafe Origen Analítica
+# Café Origen — Motor de analítica v1.0
 
-Motor de analítica en JavaScript (Node.js) para las 12 ventas de Cafe Origen. El proyecto conserva los datos crudos, calcula indicadores de negocio y genera un reporte por consola. Se maneja en su propio repositorio, separado de otros trabajos del módulo.
+Motor de analítica en Node.js para procesar ventas de Café Origen. Lee datos, calcula indicadores, genera reportes comerciales y compara rendimiento entre versiones.
 
-## Qué es
+## Requisitos
 
-Una pequeña capa de analítica que lee `src/datos.js` (datos tal cual vinieron) y responde preguntas de negocio con funciones puras en `src/analitica.js`. La lógica no modifica los datos originales.
+- Node.js (probado con Node 26.x). No requiere dependencias externas.
 
-## Estructura
+## Cómo ejecutar
+
+### Reporte final (datos reales del Día 1)
+
+```bash
+node src/reporte.js
+```
+
+### Reporte final con n ventas generadas
+
+```bash
+node src/reporte.js 100000
+```
+
+El parámetro `n` debe ser un entero mayor a 0. El reporte genera ventas realistas con la misma estructura del Día 1 y muestra todas las secciones.
+
+### Otros scripts útiles
+
+```bash
+node src/explorar.js              # Exploración inicial de datos (Día 1)
+node src/verificar.js             # Verifica que métodos con ciclos y con métodos de arreglo den igual
+node src/medir.js                 # Conteo de operaciones (MiniReto 5)
+node src/medir-recurrentes.js     # Tiempos de clientesRecurrentes original (MiniReto 6)
+node src/medir-recurrentes-opt.js # Comparación original vs Set/Map (MiniReto 9)
+node src/medir-ventana.js         # Comparación fuerza bruta vs ventana deslizante (MiniReto 11)
+```
+
+## Qué preguntas responde el reporte
+
+1. **Resumen general:** total vendido, unidades vendidas, venta mayor y ticket promedio.
+2. **Ventas por ciudad:** total vendido por ciudad.
+3. **Unidades por producto:** unidades vendidas por producto.
+4. **Top 3 productos por valor:** productos con mayor valor vendido.
+5. **Resumen por día:** indicadores de una fecha con ventas y una fecha sin ventas (modo real).
+6. **Clientes recurrentes:** clientes que compraron más de una vez (versión optimizada con `Set`).
+7. **Producto estrella por ciudad:** producto con más apariciones por ciudad.
+8. **Combo de regalo sugerido:** dos productos que suman exacto $87.000 (tarjeta regalo).
+9. **Par más cercano al presupuesto:** dos productos con mayor suma sin superar $100.000.
+10. **Cliente para cupón:** primer cliente que aparece una sola vez en el historial.
+11. **Mejor semana:** ventana de 7 días consecutivos con mayor total (septiembre en modo real; por fechas en modo generado).
+
+## Estructura del proyecto
 
 ```text
 cafe-origen-analitica/
-├── src/
-│   ├── datos.js      # 12 ventas crudas, con sus errores
-│   ├── analitica.js  # funciones/indicadores (clase Analitica)
-│   ├── explorar.js   # exploración inicial de los datos
-│   ├── verificar.js  # compara indicadores ciclo vs métodos
-│   └── reporte.js    # reporte de negocio por consola (v0.1)
-├── bitacora.md       # diccionario, casos borde, trazas y depuración
-└── README.md
+├── README.md                 # Documentación del producto
+├── RENDIMIENTO.md            # Complejidades, mediciones, proyección y comparación v0.1 vs v1.0
+├── bitacora.md               # Bitácora de decisiones, trazas y cierre de la semana
+└── src/
+    ├── datos.js              # Datos crudos (ventas Día 1 + serie diaria septiembre)
+    ├── catalogo.js           # Catálogo de productos y funciones de combo/presupuesto
+    ├── generador.js          # Generador de ventas realistas (n registros)
+    ├── analitica.js          # Motor de analítica (clase Analitica, métodos static)
+    ├── explorar.js           # Exploración inicial de datos
+    ├── verificar.js          # Verificación ciclos vs métodos de arreglo
+    ├── medir.js              # Medición de operaciones (Big O)
+    ├── medir-recurrentes.js  # Medición O(n^2) clientes recurrentes
+    ├── medir-recurrentes-opt.js # Medición Set/Map vs original
+    ├── medir-ventana.js      # Medición ventana deslizante vs fuerza bruta
+    └── reporte.js            # Reporte final v1.0 (node src/reporte.js [n])
 ```
 
-## Cómo ejecutarlo
+## Notas
 
-Requiere Node.js instalado.
-
-```bash
-node src/explorar.js   # explora los datos crudos
-node src/verificar.js  # verifica ciclo vs método (OK/DIFERENTE)
-node src/reporte.js    # muestra el reporte de negocio v0.1
-```
-
-## Qué preguntas responde
-
-- ¿Cuál fue el total vendido y cuántas unidades se vendieron?
-- ¿Cuál fue la venta de mayor valor y el ticket promedio?
-- ¿Cuánto se vendió por ciudad? (sin duplicar ciudades por espacios/mayúsculas)
-- ¿Cuántas unidades se vendieron por producto?
-- ¿Cuáles son los 3 productos que más dinero generaron?
-- ¿Cómo se ve el resumen de un día con ventas y de un día sin ventas?
-
-## Sobre los datos
-
-`src/datos.js` conserva los datos tal como vinieron, incluidos sus errores. La normalización y las decisiones se explican en `bitacora.md` y se aplican en las funciones, no sobre el archivo de datos.
+- `src/datos.js` se mantiene como dato crudo; la normalización se hace en las funciones.
+- Las funciones del motor son métodos `static` puros en `Analitica` (sin estado ni instancias).
+- El reporte v1.0 usa versiones optimizadas (sin funciones O(n²) en el flujo del reporte).
+- La evidencia de rendimiento y la comparación v0.1 vs v1.0 están en `RENDIMIENTO.md`.

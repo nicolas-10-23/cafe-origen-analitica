@@ -1242,3 +1242,87 @@ Resultado: `Filtros de papel x100 + Origen Huila 1 kg`, suma `97000`.
 - **Copia antes de ordenar:** usé `[...precios].sort(...)` para no modificar el catálogo original.
 - **Por qué se mueven los punteros:** derecha baja cuando la suma se pasa; izquierda sube cuando la suma cabe, buscando acercarse más al presupuesto sin pasarse.
 - **Verificación:** `node --check` en archivos tocados, pruebas de septiembre y 100.000 días (iguales), pruebas de presupuestos 100000/140000/40000 y `src/verificar.js` OK.
+
+### MINIRETO 12
+
+### 1. Qué pedía el minireto
+
+Cerrar la semana con la versión v1.0: un solo comando que muestre todo el análisis, con datos reales o con `n` ventas generadas, en pocos segundos. También había que comparar v0.1 vs v1.0, actualizar `RENDIMIENTO.md`, convertir `README.md` en documentación de producto y dejar la bitácora con el resumen de los 12 miniretos.
+
+### 2. Integración en el reporte final
+
+Actualicé `src/reporte.js` para que:
+
+- lea `process.argv[2]`: sin argumento usa datos reales del Día 1; con número usa `generarVentas(n)`;
+- muestre las secciones del reporte base (resumen, ciudad, unidades por producto, top 3, resumen por día);
+- agregue las secciones nuevas: clientes recurrentes, producto estrella por ciudad, combo de regalo sugerido, par más cercano al presupuesto, cliente para cupón y mejor semana;
+- mida el tiempo total con `console.time` / `console.timeEnd`.
+
+En el flujo del reporte usé versiones optimizadas: `clientesRecurrentesSet` (no la original O(n²)), `productoEstrellaPorCiudad`, `comboRegalo`, `parMasCercano`, `primerClienteUnico` y `mejorSemana`.
+
+### 3. Pruebas del comando
+
+```text
+node src/reporte.js          -> muestra todas las secciones con datos reales (Día 1)
+node src/reporte.js 100000   -> muestra todas las secciones con 100.000 ventas generadas
+Tiempo total reporte v1.0 (100000): ~160 ms
+```
+
+El reporte con 100.000 ventas quedó muy por debajo de 5 segundos.
+
+### 4. Comparación v0.1 vs v1.0
+
+Medí la base funcional v0.1 (resumen/ciudad/producto/top/día) contra v1.0 (todo lo anterior + análisis nuevos optimizados), con el mismo generador:
+
+| Versión | 10.000 ventas | 100.000 ventas |
+| --- | ---: | ---: |
+| v0.1 (base) | 8.897 ms | 60.759 ms |
+| v1.0 (integrada, optimizada) | 12.800 ms | 105.437 ms |
+| v1.0 hipotética con recurrentes O(n²) | inviable por crecimiento cuadrático | ~68.7 s solo en recurrentes (MR6) |
+
+La v1.0 hace más trabajo, pero sigue siendo lineal y rápida porque no usa la función cuadrática en el reporte.
+
+### 5. Documentación y rendimiento
+
+- Actualicé `RENDIMIENTO.md`: agregué funciones nuevas a la tabla (Set/Map, combo, frecuencias, ventana, dos punteros) y la sección de comparación v0.1 vs v1.0 con mediciones reales.
+- Reescribí `README.md` como documentación de producto: descripción, cómo ejecutar, preguntas que responde y estructura del proyecto.
+
+### 6. Decisiones
+
+- **Modo real vs generado:** `node src/reporte.js` usa `datos.js`; `node src/reporte.js 100000` usa `generador.js`.
+- **Mejor semana en generado:** como el generador usa 6 fechas, el reporte calcula la mejor ventana disponible sobre esas fechas y lo deja claro en la salida.
+- **Sin O(n²) en reporte final:** no se llama `clientesRecurrentes` original; se usa `clientesRecurrentesSet`.
+- **No commit/push:** dejo cambios listos y el mensaje sugerido; el commit/push lo haces tú.
+
+### 7. Resumen de los 12 MiniRetos
+
+| MiniReto | Qué construí | Qué aportó al producto |
+| --- | --- | --- |
+| 1 | Repositorio, `datos.js` y exploración | Base de datos crudos y casos borde detectados. |
+| 2 | Indicadores con ciclos (`totalVendido`, `unidadesVendidas`, `ventaMayor`, `ticketPromedio`, `ventasPorCiudad`) | Primeras métricas del negocio. |
+| 3 | Versiones con métodos, agrupaciones y ranking | Comparación ciclos vs métodos y reportes por categoría. |
+| 4 | `reporte.js` v0.1 y depuración | Primera versión ejecutable por consola. |
+| 5 | `generador.js`, contador de operaciones y medición | Herramientas para medir crecimiento. |
+| 6 | `clientesRecurrentes` y diagnóstico O(n²) | Evidencia del cuello de botella. |
+| 7 | `totalCiudadCadena` vs `totalCiudadUnaPasada` | Comparación tiempo/memoria y decisión de diseño. |
+| 8 | `RENDIMIENTO.md` v0.2 | Documento técnico con evidencia y plan. |
+| 9 | `clientesRecurrentesSet/Map` y `comprasPorCliente` | Optimización lineal para recurrentes. |
+| 10 | `catalogo.js`, `comboRegalo`, `productoEstrellaPorCiudad`, `primerClienteUnico` | Nuevos análisis comerciales con Map. |
+| 11 | `mejorSemana` y `parMasCercano` | Ventana deslizante y dos punteros. |
+| 12 | Reporte v1.0, README, comparación final | Integración y entrega del producto. |
+
+### 8. Estrategia aplicada en cada optimización
+
+- **MR6 (diagnóstico):** identificar trabajo repetido y medir crecimiento cuadrático antes de optimizar.
+- **MR7 (memoria):** comparar misma salida con distinta huella de memoria (cadena O(n) extra vs una pasada O(1)).
+- **MR9 (clientes recurrentes):** reemplazar comparaciones todos-contra-todos por estructuras de búsqueda rápida (`Set`/`Map`) para pasar de O(n²) a O(n) a cambio de memoria O(u).
+- **MR10 (combos/frecuencias):** usar `Map` para complemento (buscar `valor-precio`) y para conteo de frecuencias en una pasada.
+- **MR11 (tiempo/presupuesto):** usar ventana deslizante para no recalcular sumas (O(n*k) -> O(n)) y dos punteros sobre datos ordenados para acercarse al presupuesto sin probar todos los pares.
+
+### 9. Verificación final
+
+- `node --check` en los `.js` del proyecto: OK.
+- `node src/reporte.js`: OK, muestra todas las secciones.
+- `node src/reporte.js 100000`: OK, muestra todas las secciones y termina en ~160 ms.
+- `node src/verificar.js`: OK.
+- Ninguna función usada por el reporte final es O(n²).

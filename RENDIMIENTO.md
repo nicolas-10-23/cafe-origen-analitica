@@ -37,8 +37,18 @@ Notas:
 | `clientesRecurrentes(ventas)`             | Devuelve clientes que compraron más de una vez.                                              | O(n^2 * m) peor caso (≈ O(n^2)) | O(r) (O(n) peor caso) | Dos `for` anidados comparan pares (`n*(n-1)/2`); además `includes` recorre `recurrentes` (hasta `r`) en cada coincidencia potencial. Crea arreglo `recurrentes`. | 482.1304 ms (10.000); 1.708 s (16.000, MR6); 68.675 s real (100.000, MR6) |
 | `totalCiudadCadena(ventas, ciudad)`       | Total por ciudad con cadena `map/filter/map/reduce` (MR7).                                  | O(n) (4 pasadas)                 | O(n)                  | 4 recorridos completos: `map` crea arreglo normalizado, `filter` crea arreglo filtrado, `map` crea arreglo de valores, `reduce` suma.                                 |                                                                 1.3595 ms |
 | `totalCiudadUnaPasada(ventas, ciudad)`    | Total por ciudad en un solo recorrido (MR7).                                                  | O(n)                             | O(1)                  | Un `for...of`; normaliza y compara; acumula en número; sin arreglos intermedios.                                                                                           |                                                               10.0603 ms* |
+| `clientesRecurrentesSet(ventas)`           | Clientes recurrentes con Set (MR9, optimizada).                                              | O(n)                             | O(u)                  | Una sola pasada; `vistos.has/add` y `recurrentes.add/size`; guarda clientes únicos.                                                                                |                                      2.552 ms @10k; 33.679 ms @100k |
+| `comprasPorCliente(ventas)`                | Cuenta compras por cliente y devuelve Map (MR9).                                              | O(n)                             | O(u)                  | Una pasada; `Map.has/get/set` acumula conteo por cliente único.                                                                                                       |                                      incluido en medición de Map |
+| `clientesRecurrentesMap(ventas)`           | Clientes recurrentes desde el Map de conteo (MR9).                                            | O(n)                             | O(u)                  | Construye Map en una pasada y recorre entradas del Map (`u`).                                                                                                          |                                      2.606 ms @10k; 14.230 ms @100k |
+| `comboRegaloFuerzaBruta(catalogo, valor)`  | Busca 2 productos cuyo precio sume exacto (MR10, fuerza bruta).                               | O(n^2)                           | O(1)                  | Dos ciclos anidados prueban todos los pares. (Referencia; catálogo pequeño).                                                                                                 |                                    evidencia por complejidad (n=8) |
+| `comboRegalo(catalogo, valor)`             | Busca 2 productos con complemento usando Map (MR10, optimizada).                               | O(n)                             | O(n)                  | Una pasada; calcula complemento y consulta `Map.has/get/set`.                                                                                                         |                                                      < 0.1 ms (n=8) |
+| `productoEstrellaPorCiudad(ventas)`       | Producto más frecuente por ciudad (MR10).                                                     | O(n)                             | O(m * p) acotado      | Recorre ventas y cuenta apariciones en Map ciudad->Map producto; segundo recorrido sobre categorías acumuladas.                                                              |                                              lineal (~ms @10k) |
+| `primerClienteUnico(ventas)`               | Primer cliente con una sola compra (MR10).                                                    | O(n)                             | O(u)                  | Dos recorridos: cuenta en Map y luego recorre ventas en orden original buscando conteo 1.                                                                                    |                                              lineal (~ms @10k) |
+| `mejorSemanaBruta(dias, k)`                | Mejor ventana de k días sumando cada bloque (MR11, fuerza bruta).                             | O(n*k)                           | O(1)                  | Para cada inicio suma k días desde cero.                                                                                                                                    |                                     2.562 ms @100000 días (k=7) |
+| `mejorSemana(dias, k)`                     | Mejor ventana de k días con ventana deslizante (MR11).                                        | O(n)                             | O(1)                  | Suma primera ventana y luego ajusta +entra -sale en una pasada.                                                                                                              |                                     0.770 ms @100000 días (k=7) |
+| `parMasCercano(precios, presupuesto)`      | Dos productos con mayor suma <= presupuesto (MR11).                                          | O(n log n)                       | O(n)                  | Ordena copia con `sort` (O(n log n)); dos punteros recorren en O(n).                                                                                                 |                                                      < 0.1 ms (n=8) |
 
-\* La medición puntual de `totalCiudadUnaPasada` salió más alta en esta corrida aislada por variación de ejecución; por su estructura (1 pasada, O(1) espacio) no debería ser peor que la cadena en memoria y escala. La evidencia estructural está en MR7 (1 recorrido / 0 arreglos vs 4 / 3).
+* La medición puntual de `totalCiudadUnaPasada` salió más alta en esta corrida aislada por variación de ejecución; por su estructura (1 pasada, O(1) espacio) no debería ser peor que la cadena en memoria y escala. La evidencia estructural está en MR7 (1 recorrido / 0 arreglos vs 4 / 3).
 
 ## Proyección (1.000.000 de ventas)
 
@@ -71,6 +81,26 @@ Fórmulas usadas (a partir de mediciones):
 | `clientesRecurrentes`   | 1.708 s @16.000; 68.675 s real @100.000 | 6.671.875 ms = 6.671,9 s = 111,2 min = 1,85 h | No viable para 1.000.000.                 |
 | `totalCiudadCadena`     | 1.3595 ms @10k                          |                                     135.95 ms | < 1 s (memoria extra O(n)).               |
 | `totalCiudadUnaPasada`  | 10.0603 ms @10k (medición puntual)     |              1.006,03 ms (estimación lineal) | Lineal; mejor en memoria O(1).            |
+
+
+## Comparación v0.1 vs v1.0
+
+Medición real en Node.js v26.2.0 (Windows), mismo equipo, datos generados con `generarVentas(n)`.
+
+| Versión | Qué incluye | 10.000 ventas | 100.000 ventas |
+| --- | --- | ---: | ---: |
+| v0.1 (base MR4) | Resumen general, ventas por ciudad, unidades por producto, top 3, resumen por día (funciones base) | 8.897 ms | 60.759 ms |
+| v1.0 (integrada) | Todo lo anterior + clientes recurrentes (Set, O(n)), producto estrella por ciudad, combo regalo, par más cercano, primer cliente único, mejor semana (ventana deslizante) | 12.800 ms | 105.437 ms |
+| v1.0 hipotética con recurrentes original O(n^2) | Si el reporte usara `clientesRecurrentes` anidado | inviable (crece cuadrático) | ~68.7 s solo en recurrentes (MR6) |
+
+**Lectura:** v1.0 hace más trabajo (más secciones) pero mantiene tiempo lineal porque usa las versiones optimizadas. El reporte completo con 100.000 ventas se ejecuta en ~160 ms (incluyendo impresión por consola), muy por debajo de 5 segundos. Ninguna función usada en el reporte final es O(n^2).
+
+## Actualización de clasificación (nuevas funciones)
+
+- **Lineales O(n), memoria O(u)/O(m*p):** `clientesRecurrentesSet`, `comprasPorCliente`, `clientesRecurrentesMap`, `productoEstrellaPorCiudad`, `primerClienteUnico`.
+- **Lineales O(n), memoria O(1):** `mejorSemana`.
+- **O(n log n) por ordenamiento, O(n) punteros:** `parMasCercano`.
+- **Cuadráticas (solo referencia/diagnóstico, no usadas en reporte final):** `clientesRecurrentes` O(n^2), `comboRegaloFuerzaBruta` O(n^2), `mejorSemanaBruta` O(n*k).
 
 ## Riesgos
 
