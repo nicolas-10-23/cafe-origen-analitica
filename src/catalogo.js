@@ -37,4 +37,28 @@ function comboRegalo(catalogo, valor) {
   return null;
 }
 
-module.exports = { catalogo, comboRegaloFuerzaBruta, comboRegalo };
+function parMasCercano(precios, presupuesto) {
+  const ordenados = [...precios].sort((a, b) => a.precio - b.precio);
+  let izquierda = 0;
+  let derecha = ordenados.length - 1;
+  let mejorPar = null;
+  let mejorSuma = -1;
+
+  while (izquierda < derecha) {
+    const suma = ordenados[izquierda].precio + ordenados[derecha].precio;
+
+    if (suma > presupuesto) {
+      derecha -= 1;
+    } else {
+      if (suma > mejorSuma) {
+        mejorSuma = suma;
+        mejorPar = [ordenados[izquierda], ordenados[derecha]];
+      }
+      izquierda += 1;
+    }
+  }
+
+  return mejorPar;
+}
+
+module.exports = { catalogo, comboRegaloFuerzaBruta, comboRegalo, parMasCercano };

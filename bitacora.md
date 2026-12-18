@@ -1053,3 +1053,192 @@ Las tres son lineales en tiempo porque no usan ciclos anidados que comparen todo
 - **Empate en Cali:** había empate de 1 aparición entre tres productos; documenté que gana el primero que aparece en el orden de las ventas.
 - **`primerClienteUnico`:** el primer recorrido cuenta y el segundo respeta el orden original de las ventas; por eso devuelve el primer cliente único según aparezca en el historial.
 - **Verificación:** `node --check` en `src/catalogo.js` y `src/analitica.js`, pruebas de combo (87000/61000/null/vacío), estrella por ciudad y primer cliente único (C04) con Día 1, y `src/verificar.js` en OK.
+
+### MINIRETO 11
+
+### 1. Qué pedía el minireto
+
+La gerente quería saber cuál fue la mejor semana de ventas del último mes (7 días consecutivos con mayor total) y además el equipo comercial pidió una función para encontrar dos productos que sumen como máximo un presupuesto, pero lo más cerca posible. Había que resolverlo con ventana deslizante y con dos punteros.
+
+### 2. Datos de septiembre
+
+Agregué `ventasDiariasSeptiembre` en `src/datos.js` (30 días, valores en miles de pesos), tal como venía en el enunciado.
+
+### 3. Mejor semana: fuerza bruta
+
+Implementé `mejorSemanaBruta(dias, k)` en `src/analitica.js`. Para cada inicio posible suma el bloque completo de `k` días desde cero.
+
+```js
+static mejorSemanaBruta(dias, k) {
+  if (!Array.isArray(dias) || k <= 0 || k > dias.length) {
+    return null;
+  }
+
+  let mejorTotal = null;
+  let inicioDia = 0;
+
+  for (let i = 0; i <= dias.length - k; i++) {
+    let suma = 0;
+
+    for (let j = i; j < i + k; j++) {
+      suma += dias[j];
+    }
+
+    if (mejorTotal === null || suma > mejorTotal) {
+      mejorTotal = suma;
+      inicioDia = i + 1;
+    }
+  }
+
+  return { inicioDia, total: mejorTotal };
+}
+```
+
+Complejidad: por cada inicio recorre `k` días -> tiempo **O(n*k)**. Espacio extra **O(1)**.
+
+### 4. Mejor semana: ventana deslizante
+
+Implementé `mejorSemana(dias, k)` con ventana fija. Calcula la primera ventana y luego, en vez de volver a sumar todo, suma el día que entra y resta el que sale.
+
+```js
+static mejorSemana(dias, k) {
+  if (!Array.isArray(dias) || k <= 0 || k > dias.length) {
+    return null;
+  }
+
+  let sumaVentana = 0;
+
+  for (let i = 0; i < k; i++) {
+    sumaVentana += dias[i];
+  }
+
+  let mejorTotal = sumaVentana;
+  let inicioDia = 1;
+
+  for (let i = k; i < dias.length; i++) {
+    sumaVentana = sumaVentana + dias[i] - dias[i - k];
+
+    if (sumaVentana > mejorTotal) {
+      mejorTotal = sumaVentana;
+      inicioDia = i - k + 2;
+    }
+  }
+
+  return { inicioDia, total: mejorTotal };
+}
+```
+
+Complejidad: recorre los datos una vez -> tiempo **O(n)**. Solo guarda suma, mejor total e inicio -> espacio extra **O(1)**.
+
+### 5. Traza de las tres primeras ventanas (septiembre, k=7)
+
+Datos: `[320, 410, 280, 390, 510, 620, 700, 300, 290, ...]`
+
+| Ventana | Inicio día (1-based) | Índices | Día que sale | Día que entra | Cálculo | Total |
+| ------: | -------------------: | ------- | -----------: | ------------: | ------- | ----: |
+| 1 | 1 | 0-6 | - | 320,410,280,390,510,620,700 | 320+410+280+390+510+620+700 | 3230 |
+| 2 | 2 | 1-7 | 320 | 300 | 3230 - 320 + 300 | 3210 |
+| 3 | 3 | 2-8 | 410 | 290 | 3210 - 410 + 290 | 3090 |
+
+La ventana no vuelve a sumar los 7 días: solo ajusta por el que sale y el que entra.
+
+### 6. Prueba con septiembre y 100.000 días
+
+Con los datos de septiembre (`k=7`):
+
+```text
+mejorSemanaBruta(ventasDiariasSeptiembre, 7) -> { inicioDia: 24, total: 3670 }
+mejorSemana(ventasDiariasSeptiembre, 7)      -> { inicioDia: 24, total: 3670 }
+iguales: true
+```
+
+La mejor semana de septiembre inicia en el **día 24** y suma **3670** (miles de pesos).
+
+Con 100.000 días aleatorios (`k=7`, script `src/medir-ventana.js`):
+
+```text
+mejorSemanaBruta n=100000 k=7: 2.562ms
+mejorSemana n=100000 k=7: 0.77ms
+bruta:   { inicioDia: 15219, total: 6275 }
+ventana: { inicioDia: 15219, total: 6275 }
+iguales: true
+```
+
+Ambas dieron el mismo resultado. La ventana fue más rápida porque no repite sumas.
+
+### 7. parMasCercano (dos punteros)
+
+Implementé `parMasCercano(precios, presupuesto)` en `src/catalogo.js`. Primero ordena una copia por precio y luego usa dos punteros (izquierda y derecha).
+
+```js
+function parMasCercano(precios, presupuesto) {
+  const ordenados = [...precios].sort((a, b) => a.precio - b.precio);
+  let izquierda = 0;
+  let derecha = ordenados.length - 1;
+  let mejorPar = null;
+  let mejorSuma = -1;
+
+  while (izquierda < derecha) {
+    const suma = ordenados[izquierda].precio + ordenados[derecha].precio;
+
+    if (suma > presupuesto) {
+      derecha -= 1;
+    } else {
+      if (suma > mejorSuma) {
+        mejorSuma = suma;
+        mejorPar = [ordenados[izquierda], ordenados[derecha]];
+      }
+      izquierda += 1;
+    }
+  }
+
+  return mejorPar;
+}
+```
+
+Lógica:
+- si la suma se pasa del presupuesto, bajo el puntero derecho para probar un precio menor;
+- si la suma cabe, la comparo con la mejor y subo el puntero izquierdo para intentar acercarme más al presupuesto.
+
+### 8. Pruebas de parMasCercano
+
+```text
+presupuesto 100000 -> Filtros de papel x100 + Origen Huila 1 kg (suma 97000)
+presupuesto 140000 -> Origen Sierra 500 g + Prensa francesa (suma 140000)
+presupuesto 40000  -> null
+```
+
+Nunca supera el presupuesto. Con 40.000 no hay solución porque los dos más baratos suman 44.000.
+
+### 9. Traza de punteros (presupuesto 100.000)
+
+Catálogo ordenado por precio:
+`Filtros(18000) | Nariño 250g(26000) | Taza(35000) | Huila 500g(42000) | Sierra 500g(45000) | Huila 1kg(79000) | Prensa(95000) | Molino(120000)`
+
+| i | j | Izquierda | Derecha | Suma | Decisión |
+| -: | -: | --------- | ------- | ---: | -------- |
+| 0 | 7 | Filtros (18000) | Molino (120000) | 138000 | > 100000: se pasa, mover derecha (j--) para bajar suma |
+| 0 | 6 | Filtros (18000) | Prensa (95000) | 113000 | > 100000: se pasa, mover derecha (j--) |
+| 0 | 5 | Filtros (18000) | Huila 1kg (79000) | 97000 | <= 100000 y mejora: guardar y mover izquierda (i++) para buscar algo más cerca |
+| 1 | 5 | Nariño (26000) | Huila 1kg (79000) | 105000 | > 100000: se pasa, mover derecha (j--) |
+| 1 | 4 | Nariño (26000) | Sierra (45000) | 71000 | <= 100000 pero no mejora (71000 < 97000): mover izquierda (i++) |
+| 2 | 4 | Taza (35000) | Sierra (45000) | 80000 | <= 100000 pero no mejora: mover izquierda (i++) |
+| 3 | 4 | Huila 500g (42000) | Sierra (45000) | 87000 | <= 100000 pero no mejora: mover izquierda (i++) |
+
+Resultado: `Filtros de papel x100 + Origen Huila 1 kg`, suma `97000`.
+
+### 10. Complejidad
+
+| Función | Tiempo | Espacio | Justificación |
+| ------- | ------ | ------- | ------------- |
+| `mejorSemanaBruta` | O(n*k) | O(1) | Para cada inicio vuelve a sumar `k` días. |
+| `mejorSemana` | O(n) | O(1) | Suma la primera ventana y después solo ajusta sumando el que entra y restando el que sale (una pasada). |
+| `parMasCercano` | O(n log n) | O(n) | `sort` ordena la copia (`O(n log n)`); el recorrido con dos punteros es `O(n)`. Predomina el ordenamiento, por eso queda O(n log n). La copia ordenada usa O(n). |
+
+### 11. Problemas, decisiones y experiencias
+
+- **Inicio de día 1-based:** lo dejé así para que se lea como negocio (“día 24”), no como índice de arreglo.
+- **Bordes:** si `k <= 0` o `k > dias.length` devuelvo `null`; si no hay par dentro del presupuesto también `null`.
+- **Copia antes de ordenar:** usé `[...precios].sort(...)` para no modificar el catálogo original.
+- **Por qué se mueven los punteros:** derecha baja cuando la suma se pasa; izquierda sube cuando la suma cabe, buscando acercarse más al presupuesto sin pasarse.
+- **Verificación:** `node --check` en archivos tocados, pruebas de septiembre y 100.000 días (iguales), pruebas de presupuestos 100000/140000/40000 y `src/verificar.js` OK.

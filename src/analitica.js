@@ -445,6 +445,56 @@ class Analitica {
 
     return null;
   }
+
+  static mejorSemanaBruta(dias, k) {
+    if (!Array.isArray(dias) || k <= 0 || k > dias.length) {
+      return null;
+    }
+
+    let mejorTotal = null;
+    let inicioDia = 0;
+
+    for (let i = 0; i <= dias.length - k; i++) {
+      let suma = 0;
+
+      for (let j = i; j < i + k; j++) {
+        suma += dias[j];
+      }
+
+      if (mejorTotal === null || suma > mejorTotal) {
+        mejorTotal = suma;
+        inicioDia = i + 1;
+      }
+    }
+
+    return { inicioDia, total: mejorTotal };
+  }
+
+  static mejorSemana(dias, k) {
+    if (!Array.isArray(dias) || k <= 0 || k > dias.length) {
+      return null;
+    }
+
+    let sumaVentana = 0;
+
+    for (let i = 0; i < k; i++) {
+      sumaVentana += dias[i];
+    }
+
+    let mejorTotal = sumaVentana;
+    let inicioDia = 1;
+
+    for (let i = k; i < dias.length; i++) {
+      sumaVentana = sumaVentana + dias[i] - dias[i - k];
+
+      if (sumaVentana > mejorTotal) {
+        mejorTotal = sumaVentana;
+        inicioDia = i - k + 2;
+      }
+    }
+
+    return { inicioDia, total: mejorTotal };
+  }
 }
 
 module.exports = Analitica;
