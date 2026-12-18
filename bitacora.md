@@ -867,3 +867,189 @@ Es un intercambio conveniente: se usa un poco más de memoria para guardar quié
 - **`comprasPorCliente`:** lo dejé como método aparte porque el enunciado lo pedía y además deja útil el conteo por cliente para otros reportes.
 - **Uso de `size`:** en la versión con `Set` usé `recurrentes.size` para cumplir el requisito y dejar claro el caso vacío.
 - **Verificación:** `node --check` en `src/analitica.js` y `src/medir-recurrentes-opt.js`, pruebas con Día 1/5.000/[]/1 elemento y medición comparativa ejecutada.
+
+### MINIRETO 10
+
+### 1. Qué pedía el minireto
+
+Para la campaña de fin de año pidieron dos cosas: sugerir dos productos distintos cuyo precio sume exactamente el valor de una tarjeta regalo, y también identificar el producto estrella de cada ciudad y el primer cliente de la temporada que compró una sola vez. La idea era resolverlo con estructuras clave-valor (`Map`) en tiempo lineal.
+
+### 2. Catálogo
+
+Creé `src/catalogo.js` con el catálogo como arreglo de objetos (`producto`, `precio`) con los 8 productos del enunciado.
+
+### 3. Combo regalo: fuerza bruta
+
+Primero hice `comboRegaloFuerzaBruta(catalogo, valor)`. Prueba todos los pares posibles con dos ciclos anidados:
+
+```js
+function comboRegaloFuerzaBruta(catalogo, valor) {
+  for (let i = 0; i < catalogo.length; i++) {
+    for (let j = i + 1; j < catalogo.length; j++) {
+      if (catalogo[i].precio + catalogo[j].precio === valor) {
+        return [catalogo[i], catalogo[j]];
+      }
+    }
+  }
+
+  return null;
+}
+```
+
+Complejidad: compara pares `i, j` -> tiempo **O(n²)**. Solo usa variables de índice -> espacio extra **O(1)**.
+
+### 4. Combo regalo: versión optimizada con Map
+
+Luego hice `comboRegalo(catalogo, valor)` con un `Map` de precios ya vistos. Para cada producto calculo el complemento (`valor - precio`) y pregunto si ya apareció:
+
+```js
+function comboRegalo(catalogo, valor) {
+  const vistos = new Map();
+
+  for (const item of catalogo) {
+    const complemento = valor - item.precio;
+
+    if (vistos.has(complemento)) {
+      return [vistos.get(complemento), item];
+    }
+
+    vistos.set(item.precio, item);
+  }
+
+  return null;
+}
+```
+
+Complejidad: recorre el catálogo una sola vez -> tiempo **O(n)**. El `Map` puede guardar hasta `n` productos -> espacio **O(n)**.
+
+### 5. Pruebas de comboRegalo
+
+```text
+comboRegalo(catalogo, 87000) -> ["Origen Huila 500 g|42000", "Origen Sierra 500 g|45000"]
+comboRegalo(catalogo, 61000) -> ["Origen Nariño 250 g|26000", "Taza de cerámica|35000"]
+comboRegalo(catalogo, 10000) -> null
+comboRegalo([], 87000)       -> null
+fuerza bruta 87000           -> ["Origen Huila 500 g", "Origen Sierra 500 g"]
+```
+
+Para 87.000 encontró la combinación válida (Origen Huila 500 g y Origen Sierra 500 g). Para 61.000 también encontró combinación. Para un valor sin combinación devolvió `null`.
+
+### 6. Traza de la versión optimizada (valor 87.000)
+
+| Paso | Producto actual | Precio | Complemento (87000-precio) | ¿Estaba el complemento en el Map? | Acción | Map (precios guardados) |
+| ---: | --------------- | -----: | -------------------------: | --------------------------------- | ------ | ----------------------- |
+| 1 | Origen Nariño 250 g | 26000 | 61000 | no | guardar 26000 | {26000} |
+| 2 | Origen Huila 500 g | 42000 | 45000 | no | guardar 42000 | {26000, 42000} |
+| 3 | Origen Sierra 500 g | 45000 | 42000 | sí | devolver [Huila 500 g, Sierra 500 g] | {26000, 42000} |
+
+Solo recorrió 3 productos (una sola pasada) y paró apenas encontró el complemento.
+
+### 7. Producto estrella por ciudad
+
+Implementé `productoEstrellaPorCiudad(ventas)` en `Analitica`. Uso un `Map` por ciudad para contar apariciones de cada producto (frecuencia por registro de venta). Luego elijo el más frecuente de cada ciudad.
+
+```js
+static productoEstrellaPorCiudad(ventas) {
+  const nombresCiudad = { "medellín": "Medellín", "bogotá": "Bogotá", "cali": "Cali", "pereira": "Pereira" };
+  const conteosPorCiudad = new Map();
+
+  for (const venta of ventas) {
+    if (!venta || typeof venta.ciudad !== "string" || typeof venta.producto !== "string") {
+      continue;
+    }
+    const claveCiudad = venta.ciudad.trim().toLowerCase();
+    const ciudad = nombresCiudad[claveCiudad] || venta.ciudad.trim();
+    const producto = venta.producto.trim();
+    if (!conteosPorCiudad.has(ciudad)) {
+      conteosPorCiudad.set(ciudad, new Map());
+    }
+    const conteoProductos = conteosPorCiudad.get(ciudad);
+    conteoProductos.set(producto, (conteoProductos.get(producto) || 0) + 1);
+  }
+
+  const resultado = {};
+  for (const [ciudad, conteoProductos] of conteosPorCiudad) {
+    let productoEstrella = null;
+    let maxApariciones = 0;
+    for (const [producto, apariciones] of conteoProductos) {
+      if (apariciones > maxApariciones) {
+        maxApariciones = apariciones;
+        productoEstrella = producto;
+      }
+    }
+    resultado[ciudad] = productoEstrella;
+  }
+
+  return resultado;
+}
+```
+
+Resultado con datos del Día 1:
+
+```text
+{
+  'Medellín': 'Origen Huila 500 g',
+  'Bogotá': 'Origen Nariño 250 g',
+  Cali: 'Prensa francesa',
+  Pereira: 'Origen Huila 500 g'
+}
+```
+
+**Regla de desempate:** si dos productos tienen la misma cantidad de apariciones, se deja el primero que alcanzó ese máximo recorriendo las ventas en orden. Ejemplo: en Cali los tres productos aparecen 1 vez; queda "Prensa francesa" porque fue la primera aparición en esa ciudad.
+
+Con arreglo vacío devuelve `{}`.
+
+### 8. Primer cliente único
+
+Implementé `primerClienteUnico(ventas)` con dos recorridos y un `Map`:
+
+```js
+static primerClienteUnico(ventas) {
+  const conteo = new Map();
+
+  for (const venta of ventas) {
+    if (!venta) {
+      continue;
+    }
+
+    const cliente = venta.cliente;
+    const actual = conteo.get(cliente) || 0;
+    conteo.set(cliente, actual + 1);
+  }
+
+  for (const venta of ventas) {
+    if (!venta) {
+      continue;
+    }
+
+    if (conteo.get(venta.cliente) === 1) {
+      return venta.cliente;
+    }
+  }
+
+  return null;
+}
+```
+
+- Primer recorrido: cuenta cuántas veces aparece cada cliente.
+- Segundo recorrido: vuelve a recorrer las ventas en orden original y devuelve el primer cliente cuyo conteo sea 1.
+
+Con los datos del Día 1 devuelve `C04` (aparece una sola vez, en la venta 5). Con arreglo vacío devuelve `null`.
+
+### 9. Clasificación de complejidad (las tres funciones)
+
+| Función | Tiempo | Espacio | Justificación |
+| ------- | ------ | ------- | ------------- |
+| `comboRegalo` (optimizada) | O(n) | O(n) | Recorre el catálogo una sola vez. En cada paso hace `has/get/set` en `Map` (búsqueda por clave rápida) y guarda productos vistos en el `Map`. |
+| `productoEstrellaPorCiudad` | O(n) | O(n) | Primer recorrido O(n) para contar apariciones por ciudad/producto en Maps. El segundo recorre las ciudades y sus productos (a lo sumo el total de ventas/categorías vistas), también proporcional a los datos. |
+| `primerClienteUnico` | O(n) | O(u) | Dos recorridos sobre `ventas` (2n -> O(n)). El `Map` guarda un conteo por cliente único (`u`). |
+
+Las tres son lineales en tiempo porque no usan ciclos anidados que comparen todos contra todos; usan `Map` para consultar por clave sin recorrer otra lista.
+
+### 10. Problemas, decisiones y experiencias
+
+- **Nombres:** dejé `comboRegalo` como la versión optimizada (la que pide el enunciado) y `comboRegaloFuerzaBruta` como evidencia de la primera solución.
+- **Catálogo:** lo puse en `src/catalogo.js` como arreglo de objetos, separado de `datos.js` porque es otro dataset.
+- **Empate en Cali:** había empate de 1 aparición entre tres productos; documenté que gana el primero que aparece en el orden de las ventas.
+- **`primerClienteUnico`:** el primer recorrido cuenta y el segundo respeta el orden original de las ventas; por eso devuelve el primer cliente único según aparezca en el historial.
+- **Verificación:** `node --check` en `src/catalogo.js` y `src/analitica.js`, pruebas de combo (87000/61000/null/vacío), estrella por ciudad y primer cliente único (C04) con Día 1, y `src/verificar.js` en OK.

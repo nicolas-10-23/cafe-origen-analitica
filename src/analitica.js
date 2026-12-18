@@ -369,6 +369,82 @@ class Analitica {
 
     return recurrentes;
   }
+
+  static productoEstrellaPorCiudad(ventas) {
+    const nombresCiudad = {
+      "medellín": "Medellín",
+      "bogotá": "Bogotá",
+      "cali": "Cali",
+      "pereira": "Pereira",
+    };
+    const conteosPorCiudad = new Map();
+
+    for (const venta of ventas) {
+      if (
+        !venta ||
+        typeof venta.ciudad !== "string" ||
+        typeof venta.producto !== "string"
+      ) {
+        continue;
+      }
+
+      const claveCiudad = venta.ciudad.trim().toLowerCase();
+      const ciudad = nombresCiudad[claveCiudad] || venta.ciudad.trim();
+      const producto = venta.producto.trim();
+
+      if (!conteosPorCiudad.has(ciudad)) {
+        conteosPorCiudad.set(ciudad, new Map());
+      }
+
+      const conteoProductos = conteosPorCiudad.get(ciudad);
+      const apariciones = conteoProductos.get(producto) || 0;
+      conteoProductos.set(producto, apariciones + 1);
+    }
+
+    const resultado = {};
+
+    for (const [ciudad, conteoProductos] of conteosPorCiudad) {
+      let productoEstrella = null;
+      let maxApariciones = 0;
+
+      for (const [producto, apariciones] of conteoProductos) {
+        if (apariciones > maxApariciones) {
+          maxApariciones = apariciones;
+          productoEstrella = producto;
+        }
+      }
+
+      resultado[ciudad] = productoEstrella;
+    }
+
+    return resultado;
+  }
+
+  static primerClienteUnico(ventas) {
+    const conteo = new Map();
+
+    for (const venta of ventas) {
+      if (!venta) {
+        continue;
+      }
+
+      const cliente = venta.cliente;
+      const actual = conteo.get(cliente) || 0;
+      conteo.set(cliente, actual + 1);
+    }
+
+    for (const venta of ventas) {
+      if (!venta) {
+        continue;
+      }
+
+      if (conteo.get(venta.cliente) === 1) {
+        return venta.cliente;
+      }
+    }
+
+    return null;
+  }
 }
 
 module.exports = Analitica;
