@@ -637,8 +637,80 @@ La de una pasada da el mismo resultado, también es fácil de leer y usa memoria
 
 ### 8. Problemas, decisiones y experiencias
 
-- **Regla de negocio:** mantuve la misma regla de `ventasPorCiudad` (normalizar ciudad y usar `valorVenta`) para que la comparación fuera "justa" entre las dos versiones.
+- **Regla de negocio:** mantuve la misma regla de `ventasPorCiudad` (normalizar ciudad y usar `valorVenta`) para que la comparación fuera justa entre las dos versiones.
 - **Conteo de arreglos:** conté solo los arreglos nuevos creados por la cadena (`map`, `filter`, `map`). `reduce` recorre pero no crea otro arreglo.
 - **Constantes en Big O:** al principio puede parecer que O(4n) es “peor” que O(n), pero Big O describe el crecimiento; por eso la simplificación elimina la constante.
 - **Clasificación espacial:** tuve que separar “constante” de “proporcional”. No todas las proporcionales son O(n): algunas son O(m) o O(p), porque crecen con ciudades/productos distintos, no con cada venta. Aun así son memoria adicional que depende de los datos.
 - **Verificación:** confirmé igualdad con 10.000 ventas generadas, probé Día 1/un elemento/vacío, corrí `node --check` en los `.js` y `node src/verificar.js` siguió en OK.
+
+### MINIRETO 8
+
+### 1. Qué pedía el minireto
+
+Preparar un documento técnico de rendimiento para el marketplace: claro, con evidencia y sin opiniones. Debía incluir todas las funciones del motor, sus complejidades de tiempo y espacio, mediciones con 10.000 ventas, una proyección a 1.000.000, riesgos y un plan de optimización.
+
+### 2. Qué hice
+
+Creé `RENDIMIENTO.md` en la raíz del repositorio con:
+
+- tabla completa de las funciones del motor (las del Día 1, las versiones `*M`, las instrumentadas `*Contado` del MR5, `clientesRecurrentes` del MR6 y las dos versiones de `totalCiudad` del MR7);
+- justificación de cada complejidad basada en el código (ciclos, acumuladores, arreglos intermedios, objetos/diccionarios);
+- mediciones con 10.000 ventas generadas con `src/generador.js` (tiempo) y operaciones del MR5 (contador);
+- proyección a 1.000.000 de ventas calculada desde mediciones reales;
+- sección de riesgos ordenada por criterio;
+- plan de optimización para `clientesRecurrentes` (mayor riesgo) sin implementar.
+
+### 3. Medición usada para la evidencia (n = 10.000)
+
+Medí las funciones con `generarVentas(10000)` en Node.js. Resumen (tiempos puntuales):
+
+```text
+valorVenta: 0.0015 ms
+totalVendido: 0.4833 ms
+unidadesVendidas: 0.3646 ms
+ventaMayor: 0.3396 ms
+ticketPromedio: 0.8817 ms
+ventasPorCiudad: 1.3417 ms
+totalVendidoM: 0.7519 ms
+unidadesVendidasM: 0.6339 ms
+ventasPorCiudadM: 1.7059 ms
+totalPorCiudad: 3.9197 ms
+unidadesPorProducto: 0.8310 ms
+topProductosPorValor: 0.7314 ms
+ventasDelDia: 0.2064 ms
+primeraVenta: 0.0013 ms / 1 op (MR5)
+totalVendidoContado: 0.2709 ms / 20000 ops (MR5)
+ventaMayorContado: 0.2551 ms / 30000 ops (MR5)
+totalPorCiudadContado: 2.6214 ms / 20000 ops (MR5)
+clientesRecurrentes: 482.1304 ms
+totalCiudadCadena: 1.3595 ms
+totalCiudadUnaPasada: 10.0603 ms (medición puntual variable)
+```
+
+Para `clientesRecurrentes` también usé la evidencia de MR6 (16.000 y 100.000 real) porque muestra mejor el crecimiento cuadrático.
+
+### 4. Decisiones y criterio
+
+- **Incluí `*M` y `*Contado`:** están en el motor (`src/analitica.js`) y sirven como evidencia de comparación (métodos vs ciclos) y de conteo de operaciones.
+- **Proyección:** usé regla lineal para O(n) (`*100` de 10.000 a 1.000.000) y regla cuadrática para O(n²) (`* (1.000.000/16.000)^2`) tomando la base medida en MR6.
+- **Riesgos:** ordené por crecimiento temporal primero, luego memoria extra. Por eso `clientesRecurrentes` quedó de primero.
+- **Plan sin implementar:** dejé la idea de guardar clientes vistos en una estructura de consulta rápida (objeto/Set/Map) para pasar de comparar todos contra todos a una sola pasada.
+
+### 5. Revisión con compañero
+
+Hablé con un compañero y revisamos el informe.
+
+- **Observación recibida:** me sugirió que la tabla no solo mostrara el Big O, sino también de dónde salía cada complejidad en el código y la evidencia medida, para que no se viera como una opinión.
+- **Respuesta:** agregué la columna de justificación basada en el código (qué recorre, qué crea, qué acumula) y la columna de operaciones/tiempo medido con `n=10.000`. También dejé la proyección con la fórmula y la base usada para que se pueda recalcular.
+
+### 6. Verificación
+
+- Revisé que `RENDIMIENTO.md` incluya todas las funciones `static` del motor y las secciones pedidas (tabla, proyección, riesgos, plan).
+- La proyección de `clientesRecurrentes` usa la medición real de MR6 (16.000 y 100.000) y la fórmula cuadrática.
+- `clientesRecurrentes` quedó como riesgo #1 y el plan explica el trabajo repetido y qué información guardar.
+- No ejecuté commit/push; eso lo haces tú manualmente.
+
+### 7. Problemas y experiencias
+
+- **Tiempos variables:** una medición puntual puede salir rara (por ejemplo `totalCiudadUnaPasada` en esta corrida). Por eso dejé la evidencia estructural y la tendencia de MR5/MR6/MR7, no solo un número suelto.
+- **No implementar la mejora:** el plan pedía describir la idea, no codificarla; además convenía dejar `clientesRecurrentes` como evidencia del diagnóstico.
